@@ -16,7 +16,7 @@ window.mountV2BoardRisk = container => {
         <label class="col-sm mb-2"><span class="sr-only">邮箱</span><input class="ant-input" name="email" type="search" placeholder="邮箱"></label>
         <label class="col-sm mb-2"><span class="sr-only">客户 ID</span><input class="ant-input" name="user_id" type="number" min="1" placeholder="客户 ID"></label>
         <label class="col-sm mb-2"><span class="sr-only">IP</span><input class="ant-input" name="ip" type="search" placeholder="IP"></label>
-        <label class="col-sm mb-2"><span class="sr-only">封禁来源</span><select class="form-control" name="source"><option value="">全部来源</option><option value="manual">手动</option><option value="auto">自动</option><option value="legacy">旧系统</option></select></label>
+        <label class="col-sm mb-2"><span class="sr-only">封禁来源</span><select class="form-control" name="source"><option value="">全部来源</option><option value="manual">手动</option><option value="auto">自动</option></select></label>
         <div class="col-sm-auto mb-2"><button class="ant-btn">查询</button> <button id="risk-new" type="button" class="ant-btn ant-btn-primary">新增封禁</button></div>
     </form>
     <p class="mb-2"><span id="risk-message" class="ant-tag" role="status">读取中…</span></p>
@@ -144,6 +144,10 @@ window.mountV2BoardRisk = container => {
         params.set("page", page);
         const data = await request("fetch?" + params);
         if (id !== loadId) return;
+        if (page > data.bans.last_page) {
+            page = data.bans.last_page;
+            return load();
+        }
         showMode(data.rules.mode);
         const reputation = byId("risk-reputation");
         const ipState = data.reputation;
@@ -171,24 +175,23 @@ window.mountV2BoardRisk = container => {
                 ? " · " + classes[row.metadata.risk_class] + " · " + row.metadata.unique_ips + " 个 IP / 同 IP " + row.metadata.same_ip_hits + " 次"
                 : "";
             for (const value of [
-                row.type === "ip" ? row.ip : [row.email || "未关联", row.user_id || "—", row.token_hint || "旧 Token"].join(" / "),
-                ({ auto: "自动", manual: "手动", legacy: "旧系统" }[row.source] || row.source) + " / " + row.reason + details,
+                row.type === "ip" ? row.ip : [row.email || "未关联", row.user_id || "—", row.token || "原 Token 不可用"].join(" / "),
+                [{ auto: "自动", manual: "手动" }[row.source], row.reason].filter(Boolean).join(" / ") + details,
                 row.dynamic ? (active ? "恢复至 40 分" : "—") : timestamp(row.expires_at),
                 state + (row.another_active_ban ? " · 另有有效封禁" : "")
             ]) tr.insertCell().textContent = value;
-            if (active) {
-                const button = document.createElement("button");
-                button.type = "button";
-                button.className = "ant-btn ant-btn-sm";
-                button.textContent = row.dynamic ? "恢复 70 分并解封" : "解除此条";
-                button.onclick = () => run(async () => {
-                    await request("release", { id: row.id });
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "ant-btn ant-btn-sm";
+            button.textContent = active ? (row.dynamic ? "恢复 70 分并解封" : "解除此条") : "删除";
+            button.onclick = () => {
+                if (!active && !window.confirm("删除这条封禁记录？")) return;
+                run(async () => {
+                    await request(active ? "release" : "delete", { id: row.id });
                     await load();
                 }, button);
-                tr.insertCell().append(button);
-            } else {
-                tr.insertCell();
-            }
+            };
+            tr.insertCell().append(button);
         }
         previous.disabled = data.bans.current_page <= 1;
         next.disabled = data.bans.current_page >= data.bans.last_page;

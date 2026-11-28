@@ -96,24 +96,6 @@ class RiskIpScore
         }, 3);
     }
 
-    public function import(string $ip, int $score, ?int $lastViolation, ?int $remaining): bool
-    {
-        return DB::transaction(function () use ($ip, $score, $lastViolation, $remaining) {
-            $now = time();
-            $score = self::clamp($score);
-            $inserted = $this->rows()->insertOrIgnore([
-                'ip' => $ip, 'score' => $score, 'last_reason' => 'legacy-score',
-                'last_violation_at' => $lastViolation,
-                'next_recovery_at' => $score < self::INITIAL ? self::firstRecovery($now, $lastViolation) : null,
-                'expires_at' => $score <= 0 ? null : $now + ($remaining ?? self::ttl($score)),
-            ]);
-            if ($inserted && $score <= 0) {
-                $this->ensureBan($ip, 'legacy-score', $now);
-            }
-            return (bool)$inserted;
-        }, 3);
-    }
-
     public static function recoveryStep(int $score): int
     {
         if ($score >= self::INITIAL) {

@@ -14,6 +14,7 @@ class AdminRoute
             $router->get('/risk/fetch', 'V1\\Admin\\RiskController@fetch');
             $router->post('/risk/ban', 'V1\\Admin\\RiskController@ban');
             $router->post('/risk/release', 'V1\\Admin\\RiskController@release');
+            $router->post('/risk/delete', 'V1\\Admin\\RiskController@delete');
             $router->post('/risk/rules', 'V1\\Admin\\RiskController@saveRules');
             $router->post('/risk/test', 'V1\\Admin\\RiskController@testRules');
             // Config

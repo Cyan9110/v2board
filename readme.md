@@ -41,11 +41,12 @@ IP 归属数据由 [IPinfo Lite](https://ipinfo.io/lite) 提供，随项目分�
 在 V2Board 项目根目录执行以下操作：
 
 1. 覆盖升级前备份数据库和站点配置，再按项目相对路径覆盖文件。
-2. 执行风控数据库迁移。首次启用时按顺序执行两条命令。已经创建风控表的实例可直接执行第二条。
+2. 执行风控数据库迁移。首次启用时按顺序执行以下命令。覆盖升级时执行尚未应用的迁移。
 
    ```bash
    php artisan migrate --force --path=database/migrations/2026_11_28_000000_create_risk_control_tables.php
    php artisan migrate --force --path=database/migrations/2026_11_28_010000_add_dynamic_risk_scoring.php
+   php artisan migrate --force --path=database/migrations/2026_11_29_000000_add_deleted_at_to_risk_bans.php
    ```
 
 3. 启用机房 IP 识别时，将 `ipinfo_lite.mmdb` 放到 `storage/app/risk/ipinfo_lite.mmdb`，或者通过 `RISK_MMDB_PATH` 指定路径。确保 PHP 运行账号可以读取文件。站点有 `composer.lock` 时，可定向安装 Reader。
@@ -79,7 +80,7 @@ IP 归属数据由 [IPinfo Lite](https://ipinfo.io/lite) 提供，随项目分�
 - **仅拦截 UA**用于停用指定客户端。执行模式在凭证验证前返回 `403`，优先于 UA 白名单和 IP 特赦。命中后跳过 IP 评分、冷却更新和 Token 计数。
 - **扫描器 UA、浏览器 UA、额外拦截 UA**依次匹配。额外拦截按非白名单类型计分。开启「仅允许白名单」后，未匹配放行规则的请求也可按非白名单处理。
 - **UA 白名单**可配置排除项。**机房扣分豁免 UA**只免除机房扣分。**IP 特赦名单**每行填写一个 IP，命中时跳过 IP 和 Token 风控，仍需通过凭证验证和订阅资格检查。
-- 可以在「订阅规则」输入 UA 和 IP 测试归类、ASN 和分值。在「封禁记录」按 IP 查询当前评分、冷却时间及封禁状态，也可手动封禁或解封。
+- 可以在「订阅规则」输入 UA 和 IP 测试归类、ASN 和分值。在「封禁记录」可查看 IP 评分与当前匹配的明文订阅 Token，并手动封禁、解封或删除已解除和已到期的记录。删除会将记录从列表移除，数据库保留记录用于封禁历史和计数。
 
 ### 评分、封禁与恢复
 

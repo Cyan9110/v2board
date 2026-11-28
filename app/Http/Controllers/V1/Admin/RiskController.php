@@ -19,9 +19,10 @@ class RiskController extends Controller
             'email' => 'nullable|string|max:255',
             'user_id' => 'nullable|integer|min:1',
             'ip' => 'nullable|ip',
-            'source' => 'nullable|in:auto,manual,legacy',
+            'source' => 'nullable|in:auto,manual',
         ]);
-        $query = DB::table('v2_risk_ban as ban')->leftJoin('v2_user as user', 'user.id', '=', 'ban.user_id');
+        $query = DB::table('v2_risk_ban as ban')->leftJoin('v2_user as user', 'user.id', '=', 'ban.user_id')
+            ->whereNull('ban.deleted_at');
         foreach (['email' => 'user.email', 'user_id' => 'ban.user_id', 'source' => 'ban.source', 'ip' => 'ban.target'] as $key => $column) {
             if (!empty($filters[$key])) {
                 $query->where($column, $key === 'ip' ? RiskControlService::normalizeIp($filters[$key]) : $filters[$key]);
@@ -37,12 +38,12 @@ class RiskController extends Controller
         $rows->getCollection()->transform(function ($row) {
             $current = $row->type === 'token' && $row->token
                 && hash_equals($row->target, RiskControlService::tokenKey($row->token));
-            $row->token_hint = $current ? '••••' . substr($row->token, -4) : null;
+            $row->token = $current ? $row->token : null;
             $row->dynamic = (bool)$row->dynamic;
             $row->metadata = json_decode($row->metadata ?? '{}', true);
             $row->another_active_ban = RiskControlService::active()->where('type', $row->type)
                 ->where('target', $row->target)->where('id', '<>', $row->id)->exists();
-            unset($row->token, $row->target);
+            unset($row->target);
             return $row;
         });
         $rules = RiskControlService::settings();
@@ -122,6 +123,23 @@ class RiskController extends Controller
             'released_at' => time(), 'released_by' => $request->user['id'],
         ]);
         return response()->json(['data' => (bool)$changed]);
+    }
+
+    public function delete(Request $request)
+    {
+        $this->checkEnabled();
+        $data = $request->validate(['id' => 'required|integer|min:1']);
+        $now = time();
+        $deleted = DB::table('v2_risk_ban')->where('id', $data['id'])->whereNull('deleted_at')
+            ->where(function ($query) use ($now) {
+                $query->whereNotNull('released_at')->orWhere(function ($query) use ($now) {
+                    $query->where('dynamic', false)->where('expires_at', '<=', $now);
+                });
+            })->update(['deleted_at' => $now]);
+        if (!$deleted) {
+            abort(409, '记录已删除、不存在或封禁仍在生效');
+        }
+        return response()->json(['data' => true]);
     }
 
     public function saveRules(Request $request)
