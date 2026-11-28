@@ -56,6 +56,7 @@ class ConfigSave extends FormRequest
         'show_subscribe_expire' => 'nullable|integer',
         'subscribe_manual_minutes' => 'integer|min:1|max:1440',
         'subscribe_manual_user_agent' => ['bail', 'nullable', 'string', 'max:2048'],
+        'subscribe_manual_exempt_tokens' => ['bail', 'nullable', 'string', 'max:8192'],
         // server
         'server_api_url' => 'nullable|string',
         'server_token' => 'nullable|min:16',
@@ -127,6 +128,14 @@ class ConfigSave extends FormRequest
             }
         };
         $rules['subscribe_manual_user_agent'][] = $validateUserAgent;
+        $rules['subscribe_manual_exempt_tokens'][] = function ($attribute, $value, $fail) {
+            foreach (SubscribeAccessService::tokenLines($value) as $index => $token) {
+                if (!preg_match('/\A[A-Za-z0-9_-]{32,}\z/', $token)) {
+                    $fail(sprintf('第 %d 行的订阅 Token 格式无效，请填写固定 Token。', $index + 1));
+                    return;
+                }
+            }
+        };
         $rules['login_turnstile_exempt_user_agent'][] = $validateUserAgent;
 
         $rules['deposit_bounus'][] = function ($attribute, $value, $fail) {

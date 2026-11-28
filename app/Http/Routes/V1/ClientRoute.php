@@ -9,15 +9,15 @@ class ClientRoute
     {
         $router->group([
             'prefix' => 'client',
-            'middleware' => 'client'
         ], function ($router) {
             // Client
             if (empty(config('v2board.subscribe_path'))) {
-                $router->get('/subscribe', 'V1\\Client\\ClientController@subscribe');
+                $router->get('/subscribe', 'V1\\Client\\ClientController@subscribe')
+                    ->middleware(\App\Http\Middleware\SubscriptionRisk::class);
             }
             // App
-            $router->get('/app/getConfig', 'V1\\Client\\AppController@getConfig');
-            $router->get('/app/getVersion', 'V1\\Client\\AppController@getVersion');
+            $router->get('/app/getConfig', 'V1\\Client\\AppController@getConfig')->middleware('client');
+            $router->get('/app/getVersion', 'V1\\Client\\AppController@getVersion')->middleware('client');
         });
     }
 }

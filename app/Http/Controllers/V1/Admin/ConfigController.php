@@ -119,6 +119,7 @@ class ConfigController extends Controller
                 'show_subscribe_expire' => (int)config('v2board.show_subscribe_expire', 5),
                 'subscribe_manual_minutes' => (int)config('v2board.subscribe_manual_minutes', SubscribeAccessService::DEFAULT_MINUTES),
                 'subscribe_manual_user_agent' => config('v2board.subscribe_manual_user_agent', SubscribeAccessService::DEFAULT_USER_AGENT),
+                'subscribe_manual_exempt_tokens' => (string) config('v2board.subscribe_manual_exempt_tokens', ''),
             ],
             'frontend' => [
                 'frontend_theme' => config('v2board.frontend_theme', 'v2board'),

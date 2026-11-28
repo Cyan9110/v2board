@@ -43,6 +43,9 @@ class Kernel extends ConsoleKernel
         $schedule->command('send:remindMail')->dailyAt('11:30');
         // horizon metrics
         $schedule->command('horizon:snapshot')->everyFiveMinutes();
+        if (config('risk.enabled')) {
+            $schedule->command('risk:recover-scores')->hourly()->withoutOverlapping();
+        }
     }
 
     /**

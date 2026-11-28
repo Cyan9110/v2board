@@ -55,7 +55,15 @@ class SubscribeAccessService
         }
 
         $expressions = (string)config('v2board.subscribe_manual_user_agent', self::DEFAULT_USER_AGENT);
-        return self::matchesUserAgent($userAgent, $expressions) || $this->status($user)['active'];
+        $tokens = self::tokenLines((string)config('v2board.subscribe_manual_exempt_tokens', ''));
+        return in_array($user->token, $tokens, true)
+            || self::matchesUserAgent($userAgent, $expressions)
+            || $this->status($user)['active'];
+    }
+
+    public static function tokenLines(string $value): array
+    {
+        return array_filter(array_map('trim', preg_split('/\R/', $value)), 'strlen');
     }
 
     public static function matchesUserAgent(?string $userAgent, string $expressions): bool

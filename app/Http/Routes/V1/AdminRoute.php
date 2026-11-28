@@ -11,6 +11,11 @@ class AdminRoute
             'prefix' => config('v2board.secure_path', config('v2board.frontend_admin_path', hash('crc32b', config('app.key')))),
             'middleware' => ['admin', 'log'],
         ], function ($router) {
+            $router->get('/risk/fetch', 'V1\\Admin\\RiskController@fetch');
+            $router->post('/risk/ban', 'V1\\Admin\\RiskController@ban');
+            $router->post('/risk/release', 'V1\\Admin\\RiskController@release');
+            $router->post('/risk/rules', 'V1\\Admin\\RiskController@saveRules');
+            $router->post('/risk/test', 'V1\\Admin\\RiskController@testRules');
             // Config
             $router->get ('/config/fetch', 'V1\\Admin\\ConfigController@fetch');
             $router->post('/config/save', 'V1\\Admin\\ConfigController@save');

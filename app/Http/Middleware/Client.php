@@ -6,6 +6,7 @@ use Closure;
 use App\Models\User;
 use App\Utils\Helper;
 use Illuminate\Support\Facades\Cache;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class Client
 {
@@ -16,23 +17,51 @@ class Client
      * @param \Closure $next
      * @return mixed
      */
-    public function handle($request, Closure $next)
+    public function handle($request, Closure $next, ?Closure $beforeConsume = null)
+    {
+        try {
+            [$user, $oneTimeToken] = $this->resolve($request);
+        } catch (HttpException $exception) {
+            if ($beforeConsume) {
+                $beforeConsume(null);
+            }
+            throw $exception;
+        }
+
+        if ($beforeConsume) {
+            $beforeConsume($user);
+        }
+        if ($oneTimeToken !== null) {
+            $key = "otpn_{$oneTimeToken}";
+            Cache::lock("consume:{$key}", 10)->block(2, function () use ($key, $oneTimeToken, $user) {
+                if (!Cache::forget($key)) {
+                    abort(403, 'token is error');
+                }
+                $reverseKey = "otp_{$user->token}";
+                if (Cache::get($reverseKey) === $oneTimeToken) {
+                    Cache::forget($reverseKey);
+                }
+            });
+        }
+
+        $request->merge(['user' => $user]);
+        return $next($request);
+    }
+
+    private function resolve($request): array
     {
         $token = $request->query('vc');
         if (!is_string($token) || $token === '') {
             abort(403, 'token is null');
         }
         $submethod = (int)config('v2board.show_subscribe_method', 0);
+        $oneTimeToken = null;
         switch ($submethod) {
             case 0:
                 break;
             case 1:
-                if (!Cache::has("otpn_{$token}")) {
-                    abort(403, 'token is error');
-                }
-                $usertoken = Cache::pull("otpn_{$token}");
-                Cache::forget("otp_{$usertoken}");
-                $token = $usertoken;
+                $oneTimeToken = $token;
+                $token = Cache::get("otpn_{$oneTimeToken}");
                 break;
             case 2:
                 $usertoken = Cache::get("totp_{$token}");
@@ -72,9 +101,6 @@ class Client
         if (!$user) {
             abort(403, 'token is error');
         }
-        $request->merge([
-            'user' => $user
-        ]);
-        return $next($request);
+        return [$user, $oneTimeToken];
     }
 }

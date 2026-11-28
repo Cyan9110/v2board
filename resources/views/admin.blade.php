@@ -21,7 +21,8 @@
             version: '{{$version}}',
             background_url: '{{$background_url}}',
             logo: '{{$logo}}',
-            secure_path: '{{$secure_path}}'
+            secure_path: '{{$secure_path}}',
+            risk_enabled: @json((bool) config('risk.enabled'))
         }
     </script>
 </head>
@@ -30,7 +31,8 @@
 <div id="root"></div>
 <script src="/assets/admin/vendors.async.js?v={{$version}}"></script>
 <script src="/assets/admin/components.async.js?v={{$version}}"></script>
-<script src="/assets/admin/umi.js?v={{$version}}"></script>
+<script src="/assets/admin/risk.js?v={{$version}}-4"></script>
+<script src="/assets/admin/umi.js?v={{$version}}-1"></script>
 </body>
 
 </html>

@@ -6058,6 +6058,16 @@
                     className: "form-control",
                     value: r.subscribe_manual_user_agent || "",
                     onChange: e=>this.set("subscribe", "subscribe_manual_user_agent", e.target.value)
+                })), f.a.createElement(m, {
+                    isChildren: !0,
+                    title: "免开启的订阅 Token",
+                    description: "每行填一个用户的固定订阅 Token，只填 vc 参数值。精确匹配，留空时无 Token 豁免。"
+                }, f.a.createElement("textarea", {
+                    rows: 4,
+                    maxLength: 8192,
+                    className: "form-control",
+                    value: r.subscribe_manual_exempt_tokens || "",
+                    onChange: e=>this.set("subscribe", "subscribe_manual_exempt_tokens", e.target.value)
                 }))) : "")), f.a.createElement(s["a"].TabPane, {
                     tab: "\u5145\u503c",
                     key: "deposit"
@@ -21126,6 +21136,13 @@
                         href: "/user",
                         icon: o.a.createElement("i", {
                             className: "nav-main-link-icon si si-users"
+                        })
+                    }, {
+                        title: "订阅风控",
+                        type: "item",
+                        href: "/risk",
+                        icon: o.a.createElement("i", {
+                            className: "nav-main-link-icon si si-shield"
                         })
                     }, {
                         title: "\u516c\u544a\u7ba1\u7406",
@@ -82426,6 +82443,38 @@
             path: "/user",
             exact: !0,
             component: n("d1ca").default
+        }, {
+            path: "/risk",
+            exact: !0,
+            component: class RiskPage extends i.a.Component {
+                componentDidMount() {
+                    this.cleanup = window.mountV2BoardRisk(this.refs.risk);
+                }
+                componentWillUnmount() {
+                    if (this.cleanup) this.cleanup();
+                }
+                render() {
+                    const Tabs = n("ZTPi")["a"];
+                    return i.a.createElement(n("Bl7J")["a"], Object.assign({}, this.props, {
+                        title: "订阅风控"
+                    }), i.a.createElement("div", {
+                        ref: "risk",
+                        className: "mb-0 block border-bottom"
+                    }, i.a.createElement(Tabs, {
+                        defaultActiveKey: "records",
+                        size: "large"
+                    }, i.a.createElement(Tabs.TabPane, {
+                        tab: "封禁记录",
+                        key: "records",
+                        forceRender: true
+                    }, i.a.createElement("div", { "data-risk-records": "" })), i.a.createElement(Tabs.TabPane, {
+                        tab: "订阅规则",
+                        key: "rules",
+                        forceRender: true
+                    }, i.a.createElement("div", { "data-risk-rules": "" }))),
+                    i.a.createElement("div", { "data-risk-overlay": "" })));
+                }
+            }
         }];
         window.g_routes = u;
         var h = n("PszG");
