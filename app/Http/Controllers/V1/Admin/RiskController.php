@@ -59,7 +59,7 @@ class RiskController extends Controller
                 'last_reason' => $state->last_reason ?? null,
                 'last_violation_at' => $state->last_violation_at ?? null,
                 'next_recovery_at' => $state->next_recovery_at ?? null,
-                'status' => $trusted ? 'trusted' : ($blocked ? 'banned'
+                'status' => $blocked ? 'banned' : ($trusted ? 'trusted'
                     : ($score < RiskIpScore::ALLOW && $rules['mode'] === 'enforce' ? 'low_score' : 'normal')),
             ];
         }

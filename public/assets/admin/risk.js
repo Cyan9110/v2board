@@ -83,7 +83,7 @@ window.mountV2BoardRisk = container => {
             ${settingRow('仅允许白名单', '未命中其他规则时，要求命中 UA 白名单。', '<div class="custom-control custom-switch"><input class="custom-control-input" id="risk-allowlist-only" name="allowlist_only" type="checkbox"><label class="custom-control-label" for="risk-allowlist-only">启用</label></div>')}
             ${uaSetting('allow', 'UA 白名单')}
             ${uaSetting('allow_excluded', '白名单排除项')}
-            ${settingRow('IP 特赦名单', '每行一个 IP。命中后跳过评分和封禁检查，仍需有效订阅凭证。', '<textarea class="form-control" name="ip_allow" aria-label="IP 特赦名单" rows="4" maxlength="16384"></textarea>')}
+            ${settingRow('IP 特赦名单', '每行一个 IP。命中后跳过 IP 评分，仍执行 UA 规则、封禁检查和 Token 风控。', '<textarea class="form-control" name="ip_allow" aria-label="IP 特赦名单" rows="4" maxlength="16384"></textarea>')}
             ${uaSetting('idc_exempt', '机房扣分豁免 UA')}
         `)}
         ${ruleGroup('观察规则', uaSetting('observe', '额外观察 UA'))}
@@ -303,9 +303,9 @@ window.mountV2BoardRisk = container => {
             const action = { block: "拦截", observe: "观察", allow: "放行" }[result.action];
             const delta = result.delta > 0 ? "+" + result.delta : result.delta;
             output.textContent = [
-                action, result.trusted ? "IP 特赦" : classes[result.class],
+                action, classes[result.class], result.trusted ? "跳过 IP 评分" : null,
                 result.asn, result.idc_exempt ? "机房扣分豁免" : result.idc ? "机房 IP" : null,
-                "基础记分 " + delta,
+                result.trusted ? null : "基础记分 " + delta,
             ].filter(Boolean).join(" · ");
         }, test.querySelector("button"), byId("risk-test-result"));
     };

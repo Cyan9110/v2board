@@ -31,7 +31,7 @@
 <div id="root"></div>
 <script src="/assets/admin/vendors.async.js?v={{$version}}"></script>
 <script src="/assets/admin/components.async.js?v={{$version}}"></script>
-<script src="/assets/admin/risk.js?v={{$version}}-5"></script>
+<script src="/assets/admin/risk.js?v={{$version}}-6"></script>
 <script src="/assets/admin/umi.js?v={{$version}}-1"></script>
 </body>
 
