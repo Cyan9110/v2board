@@ -128,35 +128,35 @@ class RiskControlService
         ];
     }
 
-    public function inspect(array $decision, string $mode, ?string $token, ?int $userId): bool
+    public function rejectionStatus(array $decision, string $mode, ?string $token, ?int $userId): ?int
     {
-        if ($decision['block_only']) {
-            if ($mode !== 'observe') {
-                return false;
-            }
+        if ($decision['block_only'] && $mode === 'observe') {
             Log::info('Subscription block-only UA observation', ['ip' => $decision['ip']]);
         }
         if ($decision['trusted']) {
-            return true;
+            return $decision['block_only'] && $mode !== 'observe' ? 403 : null;
         }
         $ip = $decision['ip'];
         if ($ip === null) {
-            return $mode === 'observe';
+            return $mode === 'observe' ? null : 403;
         }
         $target = $token !== null && $userId !== null ? self::tokenKey($token) : null;
         $authenticated = $target !== null;
         $tokenBlocked = $target !== null && self::blocked('token', $target);
+        if ($decision['block_only']) {
+            if ($tokenBlocked || self::blocked('ip', $ip)) {
+                return 404;
+            }
+            return $mode === 'observe' ? null : 403;
+        }
         $class = $decision['class'];
         $scores = app(RiskIpScore::class);
 
         if ($mode === 'observe') {
             $ipBlocked = self::blocked('ip', $ip);
-            if ($decision['block_only']) {
-                return !$ipBlocked && !$tokenBlocked;
-            }
+            $banned = $ipBlocked || $tokenBlocked;
             $state = $scores->find($ip);
             $before = (int)($state->score ?? RiskIpScore::INITIAL);
-            $banned = $ipBlocked || $tokenBlocked;
             $delta = $banned ? $decision['retry_penalty'] : $decision['delta'];
             $delta = RiskIpScore::requestDelta($before, $delta, $authenticated && !$banned);
             $predicted = max(RiskIpScore::MINIMUM, min(RiskIpScore::MAXIMUM, $before + $delta));
@@ -166,7 +166,7 @@ class RiskControlService
                     'ip_blocked' => $ipBlocked, 'token_blocked' => $tokenBlocked,
                 ]);
             }
-            return !$ipBlocked && !$tokenBlocked;
+            return $banned ? 404 : null;
         }
 
         $newTokenBan = false;
@@ -190,8 +190,8 @@ class RiskControlService
             $reason .= ':banned-token';
         }
         $state = $scores->record($ip, $delta, $class !== null || $tokenBlocked, $reason, $retryPenalty, $authenticated);
-        $blocked = $state['ip_banned'] || $tokenBlocked || $newTokenBan || $class !== null
-            || $state['score'] < RiskIpScore::ALLOW;
+        $banned = $state['ip_banned'] || $tokenBlocked || $newTokenBan;
+        $blocked = $banned || $class !== null || $state['score'] < RiskIpScore::ALLOW;
 
         if ($state['before'] > RiskIpScore::MINIMUM && ($class !== null || $delta < 0 || $blocked || $decision['observe'])) {
             Log::info('Subscription risk decision', [
@@ -199,7 +199,7 @@ class RiskControlService
                 'score_before' => $state['before'], 'score' => $state['score'], 'blocked' => $blocked,
             ]);
         }
-        return !$blocked;
+        return $banned ? 404 : ($blocked ? 403 : null);
     }
 
     public static function tokenBanSeconds(int $uniqueIps, int $sameIpHits): int

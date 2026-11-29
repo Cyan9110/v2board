@@ -19,14 +19,13 @@ class SubscriptionRisk
         $rules = RiskControlService::settings();
         $decision = $risk->evaluate($request->ip(), $request->userAgent(), $rules);
 
-        $checkRisk = function ($user) use ($risk, $decision, $rules) {
-            if (!$risk->inspect($decision, $rules['mode'], $user->token ?? null, isset($user->id) ? (int)$user->id : null)) {
-                abort(response('', 403)->header('Cache-Control', 'private, no-store'));
+        return $client->handle($request, $next, function ($user) use ($risk, $decision, $rules) {
+            $status = $risk->rejectionStatus(
+                $decision, $rules['mode'], $user->token ?? null, isset($user->id) ? (int)$user->id : null
+            );
+            if ($status !== null) {
+                abort(response('', $status)->header('Cache-Control', 'private, no-store'));
             }
-        };
-        if ($decision['block_only'] && $rules['mode'] !== 'observe') {
-            $checkRisk(null);
-        }
-        return $client->handle($request, $next, $checkRisk);
+        });
     }
 }
