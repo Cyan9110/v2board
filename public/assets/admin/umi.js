@@ -12551,7 +12551,7 @@
                     width: "80%",
                     visible: this.state.visible,
                     onClose: ()=>this.onShow()
-                }, d.a.createElement("div", null, d.a.createElement("div", {
+                }, d.a.createElement("div", null, window.renderV2BoardNodeAccess && window.renderV2BoardNodeAccess(d.a, this.props.record, this.state.visible), d.a.createElement("div", {
                     className: "row"
                 }, d.a.createElement("div", {
                     className: "form-group col-8"
@@ -28278,7 +28278,7 @@
                     width: "80%",
                     visible: this.state.visible,
                     onClose: ()=>this.onShow()
-                }, h.a.createElement("div", null, h.a.createElement("div", {
+                }, h.a.createElement("div", null, window.renderV2BoardNodeAccess && window.renderV2BoardNodeAccess(h.a, this.props.record, this.state.visible), h.a.createElement("div", {
                     className: "row"
                 }, h.a.createElement("div", {
                     className: "form-group col-8"
@@ -104522,7 +104522,7 @@
                     width: "80%",
                     visible: this.state.visible,
                     onClose: ()=>this.onShow()
-                }, y.a.createElement("div", null, y.a.createElement("div", {
+                }, y.a.createElement("div", null, window.renderV2BoardNodeAccess && window.renderV2BoardNodeAccess(y.a, this.props.record, this.state.visible), y.a.createElement("div", {
                     className: "row"
                 }, y.a.createElement("div", {
                     className: "form-group col-8"
@@ -105252,7 +105252,7 @@
                     width: "80%",
                     visible: this.state.visible,
                     onClose: ()=>this.onShow()
-                }, y.a.createElement("div", null, y.a.createElement("div", {
+                }, y.a.createElement("div", null, window.renderV2BoardNodeAccess && window.renderV2BoardNodeAccess(y.a, this.props.record, this.state.visible), y.a.createElement("div", {
                     className: "row"
                 }, y.a.createElement("div", {
                     className: "form-group col-8"
@@ -105539,7 +105539,7 @@
                     visible: this.state.visible,
                     onClose: ()=>this.onShow()
                 },
-                y.a.createElement("div", null, y.a.createElement("div", {
+                y.a.createElement("div", null, window.renderV2BoardNodeAccess && window.renderV2BoardNodeAccess(y.a, this.props.record, this.state.visible), y.a.createElement("div", {
                     className: "row"
                 },
                 y.a.createElement("div", {
@@ -105908,7 +105908,7 @@
                     visible: this.state.visible,
                     onClose: ()=>this.onShow()
                 },
-                y.a.createElement("div", null, y.a.createElement("div", {
+                y.a.createElement("div", null, window.renderV2BoardNodeAccess && window.renderV2BoardNodeAccess(y.a, this.props.record, this.state.visible), y.a.createElement("div", {
                     className: "row"
                 },
                 y.a.createElement("div", {
@@ -106327,7 +106327,7 @@
                     visible: this.state.visible,
                     onClose: ()=>this.onShow()
                 },
-                y.a.createElement("div", null, y.a.createElement("div", {
+                y.a.createElement("div", null, window.renderV2BoardNodeAccess && window.renderV2BoardNodeAccess(y.a, this.props.record, this.state.visible), y.a.createElement("div", {
                     className: "row"
                 },
                 y.a.createElement("div", {
@@ -113746,7 +113746,7 @@
                     width: "80%",
                     visible: this.state.visible,
                     onClose: ()=>this.onShow()
-                }, f.a.createElement("div", null, f.a.createElement("div", {
+                }, f.a.createElement("div", null, window.renderV2BoardNodeAccess && window.renderV2BoardNodeAccess(f.a, this.props.record, this.state.visible), f.a.createElement("div", {
                     className: "row"
                 }, f.a.createElement("div", {
                     className: "form-group col-8"

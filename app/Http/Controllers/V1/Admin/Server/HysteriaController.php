@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\V1\Admin\Server;
 
 use App\Http\Controllers\Controller;
+use App\Services\NodeAccessService;
 use App\Models\ServerHysteria;
 use App\Utils\Helper;
 use Illuminate\Http\Request;
@@ -77,7 +78,7 @@ class HysteriaController extends Controller
             }
         }
         return response([
-            'data' => $server->delete()
+            'data' => (new NodeAccessService())->deleteNode('hysteria', $server)
         ]);
     }
 

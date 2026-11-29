@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\V1\Admin\Server;
 
 use App\Http\Controllers\Controller;
+use App\Services\NodeAccessService;
 use App\Http\Requests\Admin\ServerVmessSave;
 use App\Http\Requests\Admin\ServerVmessUpdate;
 use App\Models\ServerVmess;
@@ -47,7 +48,7 @@ class VmessController extends Controller
             }
         }
         return response([
-            'data' => $server->delete()
+            'data' => (new NodeAccessService())->deleteNode('vmess', $server)
         ]);
     }
 

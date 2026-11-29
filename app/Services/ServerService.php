@@ -15,6 +15,7 @@ use App\Models\ServerTuic;
 use App\Models\ServerAnytls;
 use App\Utils\CacheKey;
 use App\Utils\Helper;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
 
 class ServerService
@@ -238,6 +239,7 @@ class ServerService
             $this->getAvailableAnyTLS($user),
             $this->getAvailableV2node($user)
         );
+        $servers = (new NodeAccessService())->filterServers($servers, (int)$user->id);
         $tmp = array_column($servers, 'sort');
         array_multisort($tmp, SORT_ASC, $servers);
         return array_map(function ($server) {
@@ -252,9 +254,9 @@ class ServerService
         }, $servers);
     }
 
-    public function getAvailableUsers($groupId)
+    public function getAvailableUsers($groupId, string $nodeType, Model $node)
     {
-        return User::whereIn('group_id', $groupId)
+        $query = User::whereIn('group_id', $groupId)
             ->whereRaw('u + d < transfer_enable')
             ->where(function ($query) {
                 $query->where('expired_at', '>=', time())
@@ -266,8 +268,9 @@ class ServerService
                 'uuid',
                 'speed_limit',
                 'device_limit'
-            ])
-            ->get();
+            ]);
+        (new NodeAccessService())->filterUserQuery($query, $nodeType, $node);
+        return $query->get();
     }
 
     public function log(int $userId, int $serverId, int $u, int $d, float $rate, string $method)

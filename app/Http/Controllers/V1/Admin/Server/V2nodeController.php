@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\V1\Admin\Server;
 
 use App\Http\Controllers\Controller;
+use App\Services\NodeAccessService;
 use App\Models\ServerV2node;
 use Illuminate\Http\Request;
 use ParagonIE_Sodium_Compat as SodiumCompat;
@@ -277,7 +278,7 @@ class V2nodeController extends Controller
             }
         }
         return response([
-            'data' => $server->delete()
+            'data' => (new NodeAccessService())->deleteNode('v2node', $server)
         ]);
     }
 

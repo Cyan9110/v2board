@@ -18,7 +18,7 @@ class AddDynamicRiskScoring extends Migration
                 $table->unsignedBigInteger('expires_at')->nullable()->index();
             });
         } else {
-            $this->completeMySqlIndexes();
+            $this->completeScoreIndexes();
         }
 
         $needsDynamic = !Schema::hasColumn('v2_risk_ban', 'dynamic');
@@ -35,24 +35,31 @@ class AddDynamicRiskScoring extends Migration
         }
     }
 
-    private function completeMySqlIndexes(): void
+    private function completeScoreIndexes(): void
     {
         $connection = Schema::getConnection();
-        if ($connection->getDriverName() !== 'mysql') {
+        $tableName = $connection->getQueryGrammar()->wrapTable('v2_risk_ip_score');
+        if ($connection->getDriverName() === 'mysql') {
+            // MySQL creates the table and its indexes in separate statements.
+            $indexes = $connection->selectFromWriteConnection("SHOW INDEX FROM {$tableName}");
+            $hasPrimary = in_array('PRIMARY', array_column($indexes, 'Key_name'), true);
+            $indexedColumns = [];
+            foreach ($indexes as $index) {
+                if ((int)$index->Seq_in_index === 1) {
+                    $indexedColumns[] = $index->Column_name;
+                }
+            }
+            $missingIndexes = array_diff(['next_recovery_at', 'expires_at'], $indexedColumns);
+        } elseif ($connection->getDriverName() === 'sqlite') {
+            $hasPrimary = true; // The primary key is part of SQLite's CREATE TABLE statement.
+            $indexes = array_column($connection->selectFromWriteConnection("PRAGMA index_list({$tableName})"), 'name');
+            $prefix = $connection->getConfig('prefix_indexes') ? $connection->getTablePrefix() : '';
+            $missingIndexes = array_filter(['next_recovery_at', 'expires_at'], static function ($column) use ($prefix, $indexes) {
+                return !in_array($prefix . "v2_risk_ip_score_{$column}_index", $indexes, true);
+            });
+        } else {
             return;
         }
-
-        // MySQL creates the table and its indexes in separate statements.
-        $tableName = $connection->getQueryGrammar()->wrapTable('v2_risk_ip_score');
-        $indexes = $connection->selectFromWriteConnection("SHOW INDEX FROM {$tableName}");
-        $hasPrimary = in_array('PRIMARY', array_column($indexes, 'Key_name'), true);
-        $indexedColumns = [];
-        foreach ($indexes as $index) {
-            if ((int)$index->Seq_in_index === 1) {
-                $indexedColumns[] = $index->Column_name;
-            }
-        }
-        $missingIndexes = array_diff(['next_recovery_at', 'expires_at'], $indexedColumns);
         if ($hasPrimary && !$missingIndexes) {
             return;
         }

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\V1\Admin\Server;
 
 use App\Http\Controllers\Controller;
+use App\Services\NodeAccessService;
 use App\Models\ServerTuic;
 use Illuminate\Http\Request;
 
@@ -62,7 +63,7 @@ class TuicController extends Controller
             }
         }
         return response([
-            'data' => $server->delete()
+            'data' => (new NodeAccessService())->deleteNode('tuic', $server)
         ]);
     }
 

@@ -38,6 +38,9 @@ class AdminRoute
             $router->post('/server/route/save', 'V1\\Admin\\Server\\RouteController@save');
             $router->post('/server/route/drop', 'V1\\Admin\\Server\\RouteController@drop');
             $router->get ('/server/manage/getNodes', 'V1\\Admin\\Server\\ManageController@getNodes');
+            $router->get('/server/manage/access', 'V1\\Admin\\Server\\ManageController@access');
+            $router->post('/server/manage/access/preview', 'V1\\Admin\\Server\\ManageController@previewAccess');
+            $router->post('/server/manage/access', 'V1\\Admin\\Server\\ManageController@saveAccess');
             $router->post('/server/manage/sort', 'V1\\Admin\\Server\\ManageController@sort');
             $router->group([
                 'prefix' => 'server/trojan'
