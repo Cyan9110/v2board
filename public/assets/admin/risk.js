@@ -43,12 +43,12 @@ window.mountV2BoardRisk = container => {
         <span id="risk-message" class="ant-tag" role="status">读取中…</span>
         <button id="risk-new" type="button" class="ant-btn ant-btn-primary">新增封禁</button>
     </div>
-    ${banList("ip", "IP 封禁", "IP", `
-        <label class="col-sm mb-2"><span class="sr-only">IP</span><input class="ant-input" name="ip" type="search" placeholder="IP"></label>
-    `)}
     ${banList("token", "Token 封禁", "客户 / Token", `
         <label class="col-sm mb-2"><span class="sr-only">邮箱</span><input class="ant-input" name="email" type="search" placeholder="邮箱"></label>
         <label class="col-sm mb-2"><span class="sr-only">客户 ID</span><input class="ant-input" name="user_id" type="number" min="1" placeholder="客户 ID"></label>
+    `)}
+    ${banList("ip", "IP 封禁", "IP", `
+        <label class="col-sm mb-2"><span class="sr-only">IP</span><input class="ant-input" name="ip" type="search" placeholder="IP"></label>
     `)}
 </div>
 <dialog id="risk-ban-dialog" class="p-0 border-0 rounded shadow" hidden style="width:520px;max-width:calc(100vw - 32px)">
