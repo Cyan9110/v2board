@@ -20,10 +20,11 @@ class RiskController extends Controller
             'user_id' => 'nullable|integer|min:1',
             'ip' => 'nullable|ip',
             'source' => 'nullable|in:auto,manual',
+            'type' => 'nullable|in:ip,token',
         ]);
         $query = DB::table('v2_risk_ban as ban')->leftJoin('v2_user as user', 'user.id', '=', 'ban.user_id')
             ->whereNull('ban.deleted_at');
-        foreach (['email' => 'user.email', 'user_id' => 'ban.user_id', 'source' => 'ban.source', 'ip' => 'ban.target'] as $key => $column) {
+        foreach (['email' => 'user.email', 'user_id' => 'ban.user_id', 'source' => 'ban.source', 'type' => 'ban.type', 'ip' => 'ban.target'] as $key => $column) {
             if (!empty($filters[$key])) {
                 $query->where($column, $key === 'ip' ? RiskControlService::normalizeIp($filters[$key]) : $filters[$key]);
             }

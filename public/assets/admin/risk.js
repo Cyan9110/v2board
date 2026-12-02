@@ -10,32 +10,46 @@ window.mountV2BoardRisk = container => {
         return;
     }
 
-    recordsPanel.innerHTML = `
-<div class="bg-white p-3">
-    <form id="risk-filter" class="form-row align-items-center mb-3">
-        <label class="col-sm mb-2"><span class="sr-only">邮箱</span><input class="ant-input" name="email" type="search" placeholder="邮箱"></label>
-        <label class="col-sm mb-2"><span class="sr-only">客户 ID</span><input class="ant-input" name="user_id" type="number" min="1" placeholder="客户 ID"></label>
-        <label class="col-sm mb-2"><span class="sr-only">IP</span><input class="ant-input" name="ip" type="search" placeholder="IP"></label>
+    const banList = (type, title, target, fields) => `
+<section class="mb-4" aria-labelledby="risk-${type}-title" data-risk-list="${type}">
+    <h3 id="risk-${type}-title" class="font-size-sm font-w600 mb-3">${title}</h3>
+    <form class="form-row align-items-center mb-2">
+        ${fields}
         <label class="col-sm mb-2"><span class="sr-only">封禁来源</span><select class="form-control" name="source"><option value="">全部来源</option><option value="manual">手动</option><option value="auto">自动</option></select></label>
-        <div class="col-sm-auto mb-2"><button class="ant-btn">查询</button> <button id="risk-new" type="button" class="ant-btn ant-btn-primary">新增封禁</button></div>
+        <div class="col-sm-auto mb-2"><button class="ant-btn">查询</button></div>
     </form>
-    <p class="mb-2"><span id="risk-message" class="ant-tag" role="status">读取中…</span></p>
-    <p id="risk-reputation" class="text-muted mb-3" role="status" hidden></p>
+    <p class="text-danger mb-2" role="alert" data-risk-error hidden></p>
+    ${type === "ip" ? '<p id="risk-reputation" class="text-muted mb-3" role="status" hidden></p>' : ''}
     <div class="v2board-table ant-table-wrapper">
         <div class="ant-table ant-table-small">
             <div class="ant-table-content table-responsive">
-                <table class="w-100">
-                    <thead class="ant-table-thead"><tr><th>目标</th><th>来源 / 原因</th><th>到期</th><th>状态</th><th>操作</th></tr></thead>
-                    <tbody id="risk-bans" class="ant-table-tbody"></tbody>
+                <table class="w-100" aria-labelledby="risk-${type}-title">
+                    <thead class="ant-table-thead"><tr><th>${target}</th><th>来源 / 原因</th><th>到期</th><th>状态</th><th>操作</th></tr></thead>
+                    <tbody class="ant-table-tbody"></tbody>
                 </table>
             </div>
         </div>
     </div>
     <div class="d-flex justify-content-end align-items-center mt-3">
-        <button id="risk-prev" type="button" class="ant-btn ant-btn-sm mr-2" disabled>上一页</button>
-        <span id="risk-page" class="text-muted mr-2"></span>
-        <button id="risk-next" type="button" class="ant-btn ant-btn-sm" disabled>下一页</button>
+        <button data-risk-prev type="button" class="ant-btn ant-btn-sm mr-2" disabled>上一页</button>
+        <span data-risk-page class="text-muted mr-2"></span>
+        <button data-risk-next type="button" class="ant-btn ant-btn-sm" disabled>下一页</button>
     </div>
+</section>`;
+
+    recordsPanel.innerHTML = `
+<div class="bg-white p-3">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <span id="risk-message" class="ant-tag" role="status">读取中…</span>
+        <button id="risk-new" type="button" class="ant-btn ant-btn-primary">新增封禁</button>
+    </div>
+    ${banList("ip", "IP 封禁", "IP", `
+        <label class="col-sm mb-2"><span class="sr-only">IP</span><input class="ant-input" name="ip" type="search" placeholder="IP"></label>
+    `)}
+    ${banList("token", "Token 封禁", "客户 / Token", `
+        <label class="col-sm mb-2"><span class="sr-only">邮箱</span><input class="ant-input" name="email" type="search" placeholder="邮箱"></label>
+        <label class="col-sm mb-2"><span class="sr-only">客户 ID</span><input class="ant-input" name="user_id" type="number" min="1" placeholder="客户 ID"></label>
+    `)}
 </div>
 <dialog id="risk-ban-dialog" class="p-0 border-0 rounded shadow" hidden style="width:520px;max-width:calc(100vw - 32px)">
     <div class="ant-modal-content">
@@ -96,18 +110,27 @@ window.mountV2BoardRisk = container => {
 </form>`;
     const byId = id => container.querySelector("#" + id);
     const message = byId("risk-message");
-    const filter = byId("risk-filter");
-    if (!filter) return;
     const ban = byId("risk-ban");
     const banDialog = byId("risk-ban-dialog");
     container.querySelector("[data-risk-overlay]").appendChild(banDialog);
     const banError = byId("risk-ban-error");
     const rules = byId("risk-rules");
     const rulesStatus = byId("risk-rules-status");
-    const previous = byId("risk-prev");
-    const next = byId("risk-next");
-    let page = 1;
-    let loadId = 0;
+    const lists = {};
+    for (const panel of recordsPanel.querySelectorAll("[data-risk-list]")) {
+        const type = panel.dataset.riskList;
+        lists[type] = {
+            type,
+            filter: panel.querySelector("form"),
+            body: panel.querySelector("tbody"),
+            previous: panel.querySelector("[data-risk-prev]"),
+            next: panel.querySelector("[data-risk-next]"),
+            pagination: panel.querySelector("[data-risk-page]"),
+            error: panel.querySelector("[data-risk-error]"),
+            page: 1,
+            loadId: 0,
+        };
+    }
     let rulesLoaded = false;
     let saveTimer;
     let saveVersion = 0;
@@ -138,28 +161,41 @@ window.mountV2BoardRisk = container => {
     const reputationStates = { trusted: "IP 特赦", banned: "封禁中", low_score: "低分拦截", normal: "正常" };
     const mmdbStates = { readable: "文件可读", reader_missing: "PHP Reader 缺失", file_unreadable: "文件不存在或不可读" };
 
-    async function load() {
-        const id = ++loadId;
-        const params = new URLSearchParams(new FormData(filter));
-        params.set("page", page);
-        const data = await request("fetch?" + params);
-        if (id !== loadId) return;
-        if (page > data.bans.last_page) {
-            page = data.bans.last_page;
-            return load();
+    async function load(list) {
+        const id = ++list.loadId;
+        const params = new URLSearchParams(new FormData(list.filter));
+        params.set("type", list.type);
+        params.set("page", list.page);
+        list.error.hidden = true;
+        let data;
+        try {
+            data = await request("fetch?" + params);
+        } catch (error) {
+            if (id === list.loadId) {
+                list.error.textContent = error.message;
+                list.error.hidden = false;
+            }
+            return;
+        }
+        if (id !== list.loadId) return;
+        if (list.page > data.bans.last_page) {
+            list.page = data.bans.last_page;
+            return load(list);
         }
         showMode(data.rules.mode);
-        const reputation = byId("risk-reputation");
-        const ipState = data.reputation;
-        reputation.hidden = !ipState;
-        reputation.textContent = ipState ? [
-            ipState.ip, ipState.score + " 分", reputationStates[ipState.status],
-            "最近违规 " + timestamp(ipState.last_violation_at),
-            "最近扣分原因 " + (ipState.last_reason || "—"),
-            "下次恢复 " + timestamp(ipState.next_recovery_at)
-        ].join(" · ") : "";
+        if (list.type === "ip") {
+            const reputation = byId("risk-reputation");
+            const ipState = data.reputation;
+            reputation.hidden = !ipState;
+            reputation.textContent = ipState ? [
+                ipState.ip, ipState.score + " 分", reputationStates[ipState.status],
+                "最近违规 " + timestamp(ipState.last_violation_at),
+                "最近扣分原因 " + (ipState.last_reason || "—"),
+                "下次恢复 " + timestamp(ipState.next_recovery_at)
+            ].join(" · ") : "";
+        }
         byId("risk-mmdb").textContent = mmdbStates[data.mmdb_status] || "—";
-        const body = byId("risk-bans");
+        const body = list.body;
         body.textContent = "";
         if (!data.bans.data.length) {
             const cell = body.insertRow().insertCell();
@@ -188,14 +224,14 @@ window.mountV2BoardRisk = container => {
                 if (!active && !window.confirm("删除这条封禁记录？")) return;
                 run(async () => {
                     await request(active ? "release" : "delete", { id: row.id });
-                    await load();
-                }, button);
+                    await load(list);
+                }, button, list.error);
             };
             tr.insertCell().append(button);
         }
-        previous.disabled = data.bans.current_page <= 1;
-        next.disabled = data.bans.current_page >= data.bans.last_page;
-        byId("risk-page").textContent = data.bans.current_page + " / " + data.bans.last_page;
+        list.previous.disabled = data.bans.current_page <= 1;
+        list.next.disabled = data.bans.current_page >= data.bans.last_page;
+        list.pagination.textContent = data.bans.current_page + " / " + data.bans.last_page;
         if (!rulesLoaded) {
             for (const field of rules.querySelectorAll('select[name="mode"], textarea[name]')) {
                 field.value = data.rules[field.name] || "";
@@ -213,18 +249,27 @@ window.mountV2BoardRisk = container => {
         catch (error) {
             if (errorTarget === message) message.className = "ant-tag ant-tag-red";
             errorTarget.textContent = error.message;
+            errorTarget.hidden = false;
         }
         finally { if (button) button.disabled = false; }
     }
 
-    run(() => load());
-    filter.onsubmit = event => {
-        event.preventDefault();
-        page = 1;
-        run(() => load());
-    };
-    previous.onclick = () => { page--; run(() => load()); };
-    next.onclick = () => { page++; run(() => load()); };
+    for (const list of Object.values(lists)) {
+        run(() => load(list), null, list.error);
+        list.filter.onsubmit = event => {
+            event.preventDefault();
+            list.page = 1;
+            run(() => load(list), null, list.error);
+        };
+        list.previous.onclick = () => {
+            list.page = Math.max(1, list.page - 1);
+            run(() => load(list), null, list.error);
+        };
+        list.next.onclick = () => {
+            list.page++;
+            run(() => load(list), null, list.error);
+        };
+    }
     const updateBanTarget = () => {
         const isIp = ban.elements.type.value === "ip";
         byId("risk-ban-account").classList.toggle("d-none", isIp);
@@ -259,8 +304,9 @@ window.mountV2BoardRisk = container => {
         run(async () => {
             await request("ban", payload);
             closeBan();
-            page = 1;
-            run(() => load());
+            const list = lists[payload.type];
+            list.page = 1;
+            run(() => load(list), null, list.error);
         }, ban.querySelector('[type="submit"]'), banError);
     };
     function saveRules() {
@@ -311,6 +357,6 @@ window.mountV2BoardRisk = container => {
     };
     return () => {
         if (saveTimer) saveRules();
-        loadId++;
+        for (const list of Object.values(lists)) list.loadId++;
     };
 };
