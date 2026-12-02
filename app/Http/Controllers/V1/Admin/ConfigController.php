@@ -5,6 +5,8 @@ namespace App\Http\Controllers\V1\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ConfigSave;
 use App\Jobs\SendEmailJob;
+use App\Models\User;
+use App\Services\NodeAccessService;
 use App\Services\TelegramService;
 use App\Services\SubscribeAccessService;
 use App\Utils\Dict;
@@ -119,7 +121,6 @@ class ConfigController extends Controller
                 'show_subscribe_expire' => (int)config('v2board.show_subscribe_expire', 5),
                 'subscribe_manual_minutes' => (int)config('v2board.subscribe_manual_minutes', SubscribeAccessService::DEFAULT_MINUTES),
                 'subscribe_manual_user_agent' => config('v2board.subscribe_manual_user_agent', SubscribeAccessService::DEFAULT_USER_AGENT),
-                'subscribe_manual_exempt_tokens' => (string) config('v2board.subscribe_manual_exempt_tokens', ''),
             ],
             'frontend' => [
                 'frontend_theme' => config('v2board.frontend_theme', 'v2board'),
@@ -191,10 +192,60 @@ class ConfigController extends Controller
         ]);
     }
 
+    public function subscribeExemptAccounts(NodeAccessService $access)
+    {
+        $ids = config('v2board.subscribe_manual_exempt_user_ids');
+        if (is_array($ids)) {
+            $data = $access->resolveUsers(array_map('strval', $ids));
+        } else {
+            $tokens = SubscribeAccessService::tokenLines((string)config('v2board.subscribe_manual_exempt_tokens', ''));
+            $matches = $tokens
+                ? User::whereIn('token', $tokens)->get(['id', 'email', 'token'])->keyBy('token')
+                : collect();
+            $users = [];
+            $unmatched = [];
+            foreach ($tokens as $index => $token) {
+                $user = $matches->get($token);
+                if (!$user) {
+                    $unmatched[] = $index + 1;
+                    continue;
+                }
+                $users[$user->id] = ['id' => $user->id, 'email' => $user->email];
+            }
+            $data = [
+                'users' => array_values($users),
+                'unmatched' => [],
+                'legacy' => (bool)$tokens,
+                'legacy_unmatched_lines' => $unmatched,
+            ];
+        }
+
+        return response()->json(['data' => $data])->header('Cache-Control', 'private, no-store');
+    }
+
+    public function previewSubscribeExemptAccounts(Request $request, NodeAccessService $access)
+    {
+        $data = $request->validate([
+            'entries' => 'present|array|max:500',
+            'entries.*' => 'required|string|max:255',
+        ]);
+        return response()->json(['data' => $access->resolveUsers($data['entries'])])
+            ->header('Cache-Control', 'private, no-store');
+    }
+
     public function save(ConfigSave $request)
     {
         $data = $request->validated();
         $config = config('v2board');
+        $key = 'subscribe_manual_exempt_user_ids';
+        if (array_key_exists($key, $data)) {
+            $ids = array_values(array_unique(array_map('intval', $data[$key])));
+            if ($ids && User::whereIntegerInRaw('id', $ids)->count() !== count($ids)) {
+                abort(422, '部分账号已不存在，请重新匹配账号。');
+            }
+            $data[$key] = $ids;
+            unset($config['subscribe_manual_exempt_tokens']);
+        }
         foreach (ConfigSave::RULES as $k => $v) {
             if (!in_array($k, array_keys(ConfigSave::RULES))) {
                 unset($config[$k]);

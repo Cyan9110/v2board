@@ -20,6 +20,8 @@ class AdminRoute
             // Config
             $router->get ('/config/fetch', 'V1\\Admin\\ConfigController@fetch');
             $router->post('/config/save', 'V1\\Admin\\ConfigController@save');
+            $router->get ('/config/subscribeExemptAccounts', 'V1\\Admin\\ConfigController@subscribeExemptAccounts');
+            $router->post('/config/subscribeExemptAccounts/preview', 'V1\\Admin\\ConfigController@previewSubscribeExemptAccounts');
             $router->get ('/config/getEmailTemplate', 'V1\\Admin\\ConfigController@getEmailTemplate');
             $router->get ('/config/getThemeTemplate', 'V1\\Admin\\ConfigController@getThemeTemplate');
             $router->post('/config/setTelegramWebhook', 'V1\\Admin\\ConfigController@setTelegramWebhook');

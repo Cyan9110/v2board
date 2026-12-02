@@ -18,7 +18,7 @@ class SubscribeAccessService
 
     public function status(User $user): array
     {
-        $required = self::required();
+        $required = self::required() && !$this->hasExemption($user);
         $expires = $required ? (int)Cache::store('redis')->get($this->key($user), 0) : 0;
         $remaining = max(0, $expires - time());
 
@@ -32,6 +32,10 @@ class SubscribeAccessService
 
     public function enable(User $user): array
     {
+        if ($this->hasExemption($user)) {
+            return $this->status($user);
+        }
+
         $minutes = (int)config('v2board.subscribe_manual_minutes', self::DEFAULT_MINUTES);
         $seconds = max(1, min(1440, $minutes)) * 60;
         $cache = Cache::store('redis');
@@ -55,10 +59,18 @@ class SubscribeAccessService
         }
 
         $expressions = (string)config('v2board.subscribe_manual_user_agent', self::DEFAULT_USER_AGENT);
-        $tokens = self::tokenLines((string)config('v2board.subscribe_manual_exempt_tokens', ''));
-        return in_array($user->token, $tokens, true)
-            || self::matchesUserAgent($userAgent, $expressions)
+        return self::matchesUserAgent($userAgent, $expressions)
             || $this->status($user)['active'];
+    }
+
+    private function hasExemption(User $user): bool
+    {
+        $ids = config('v2board.subscribe_manual_exempt_user_ids');
+        $exempt = is_array($ids)
+            ? in_array((int)$user->id, $ids, true)
+            : in_array($user->token, self::tokenLines((string)config('v2board.subscribe_manual_exempt_tokens', '')), true);
+
+        return $exempt && (new UserService())->isAvailable($user);
     }
 
     public static function tokenLines(string $value): array

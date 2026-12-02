@@ -6060,15 +6060,9 @@
                     onChange: e=>this.set("subscribe", "subscribe_manual_user_agent", e.target.value)
                 })), f.a.createElement(m, {
                     isChildren: !0,
-                    title: "免开启的订阅 Token",
-                    description: "每行填一个用户的固定订阅 Token，只填 vc 参数值。精确匹配，留空时无 Token 豁免。"
-                }, f.a.createElement("textarea", {
-                    rows: 4,
-                    maxLength: 8192,
-                    className: "form-control",
-                    value: r.subscribe_manual_exempt_tokens || "",
-                    onChange: e=>this.set("subscribe", "subscribe_manual_exempt_tokens", e.target.value)
-                }))) : "")), f.a.createElement(s["a"].TabPane, {
+                    title: "免开启的账号",
+                    description: "每行一个邮箱或用户 ID。保存后，账号更换订阅 Token 仍可免开启。"
+                }, window.renderV2BoardSubscribeExemptAccounts(f.a))) : "")), f.a.createElement(s["a"].TabPane, {
                     tab: "\u5145\u503c",
                     key: "deposit"
                 }, f.a.createElement("div", {
