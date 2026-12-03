@@ -35569,7 +35569,7 @@
                 }, a.a.createElement("div", {
                     className: "col-md-12 order-md-1 bg-white"
                 }, a.a.createElement("div", {
-                    className: "block-content block-content-full px-lg-4 py-md-4 py-lg-4"
+                    className: "block-content block-content-full py-md-4 py-lg-4"
                 }, a.a.createElement("div", {
                     className: "mb-3 text-center"
                 }, a.a.createElement("a", {
