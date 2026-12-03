@@ -23,6 +23,14 @@ class AuthController extends Controller
 {
     public function register(AuthRegister $request)
     {
+        [, $finishRegistration] = $this->createAccount($request);
+        return $finishRegistration();
+    }
+
+    /** @return array{0: User, 1: \Closure} Account and post-commit registration callback. */
+    public function createAccount(AuthRegister $request): array
+    {
+        $registerCountByIP = 0;
         if ((int)config('v2board.register_limit_by_ip_enable', 0)) {
             $registerCountByIP = Cache::get(CacheKey::get('REGISTER_IP_RATE_LIMIT', $request->ip())) ?? 0;
             if ((int)$registerCountByIP >= (int)config('v2board.register_limit_count', 3)) {
@@ -115,26 +123,28 @@ class AuthController extends Controller
         if (!$user->save()) {
             abort(500, __('Register failed'));
         }
-        if ((int)config('v2board.email_verify', 0)) {
-            Cache::forget(CacheKey::get('EMAIL_VERIFY_CODE', $cacheKeyEmail));
-        }
-
         $user->last_login_at = time();
         $user->save();
 
-        if ((int)config('v2board.register_limit_by_ip_enable', 0)) {
-            Cache::put(
-                CacheKey::get('REGISTER_IP_RATE_LIMIT', $request->ip()),
-                (int)$registerCountByIP + 1,
-                (int)config('v2board.register_limit_expire', 60) * 60
-            );
-        }
+        $finishRegistration = function () use ($request, $user, $cacheKeyEmail, $registerCountByIP) {
+            if ((int)config('v2board.email_verify', 0)) {
+                Cache::forget(CacheKey::get('EMAIL_VERIFY_CODE', $cacheKeyEmail));
+            }
 
-        $authService = new AuthService($user);
+            if ((int)config('v2board.register_limit_by_ip_enable', 0)) {
+                Cache::put(
+                    CacheKey::get('REGISTER_IP_RATE_LIMIT', $request->ip()),
+                    (int)$registerCountByIP + 1,
+                    (int)config('v2board.register_limit_expire', 60) * 60
+                );
+            }
 
-        return response()->json([
-            'data' => $authService->generateAuthData($request)
-        ]);
+            return response()->json([
+                'data' => (new AuthService($user))->generateAuthData($request)
+            ]);
+        };
+
+        return [$user, $finishRegistration];
     }
 
     public function login(AuthLogin $request)

@@ -7,9 +7,11 @@ use App\Http\Controllers\V1\User\CouponController;
 use App\Http\Controllers\V1\User\OrderController;
 use App\Http\Requests\Passport\AuthRegister;
 use App\Http\Requests\User\OrderSave;
+use App\Models\Plan;
 use App\Services\AuthService;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
@@ -19,15 +21,41 @@ class ApiController extends Controller
     {
         return $this->respond(function () use ($request) {
             $code = $this->couponCode($request);
-            $registration = app(AuthController::class)->register(
-                $this->validatedRequest(AuthRegister::class, $request, $request->only([
-                    'email', 'password', 'invite_code', 'email_code', 'recaptcha_data',
-                ]))
-            )->getData(true);
+            $registrationRequest = $this->validatedRequest(AuthRegister::class, $request, $request->only([
+                'email', 'password', 'invite_code', 'email_code', 'recaptcha_data',
+            ]));
+            $preflight = $this->orderRequest($request, $code, ['id' => null]);
+            $plan = Plan::find($preflight->input('plan_id'));
+            if (!$plan || $plan[$preflight->input('period')] === null) {
+                abort(422, '优惠码绑定的套餐或周期不可用');
+            }
 
-            return ['registration' => $registration] + $this->placeOrder(
-                $request, $code, $this->authenticatedUser($registration['data']['auth_data'])
-            );
+            $transactionLevel = DB::transactionLevel();
+            DB::beginTransaction();
+            try {
+                [$account, $finishRegistration] = app(AuthController::class)->createAccount($registrationRequest);
+                $user = ['id' => $account->id];
+                $result = $this->saveOrder($request, $code, $user);
+                DB::commit();
+            } catch (\Throwable $e) {
+                DB::rollBack($transactionLevel);
+                throw $e;
+            }
+
+            try {
+                $result['registration'] = $finishRegistration()->getData(true);
+                $result['orderCheckout'] = $this->checkout($request, $user, $result['orderSave']['data']);
+            } catch (\Throwable $e) {
+                report($e);
+                return response()->json([
+                    'status' => 'error',
+                    'message' => '账户和订单已创建，但未能完成结算，请登录后查看订单',
+                    'trade_no' => $result['orderSave']['data'],
+                    'http_status' => 502,
+                ], 502);
+            }
+
+            return $result;
         });
     }
 
@@ -67,6 +95,13 @@ class ApiController extends Controller
 
     private function placeOrder(Request $request, string $code, array $user): array
     {
+        $result = $this->saveOrder($request, $code, $user);
+        $result['orderCheckout'] = $this->checkout($request, $user, $result['orderSave']['data']);
+        return $result;
+    }
+
+    private function orderRequest(Request $request, string $code, array $user, ?array &$couponCheck = null): OrderSave
+    {
         $couponRequest = Request::create('/', 'POST', ['code' => $code, 'user' => $user]);
         $couponCheck = json_decode(app(CouponController::class)->check($couponRequest)->getContent(), true);
         $planId = $couponCheck['data']['limit_plan_ids'][0] ?? null;
@@ -77,21 +112,28 @@ class ApiController extends Controller
             abort(422, '优惠码未指定有效的套餐和周期');
         }
 
-        $orders = app(OrderController::class);
-        $orderSave = json_decode($orders->save($this->validatedRequest(OrderSave::class, $request, [
+        return $this->validatedRequest(OrderSave::class, $request, [
             'user' => $user,
             'plan_id' => $planId,
             'period' => $period,
             'coupon_code' => $code,
-        ]))->getContent(), true);
+        ]);
+    }
 
+    private function saveOrder(Request $request, string $code, array $user): array
+    {
+        $orderRequest = $this->orderRequest($request, $code, $user, $couponCheck);
+        $orderSave = json_decode(app(OrderController::class)->save($orderRequest)->getContent(), true);
+        return compact('couponCheck', 'orderSave');
+    }
+
+    private function checkout(Request $request, array $user, string $tradeNo): array
+    {
         $checkoutRequest = Request::create($request->getSchemeAndHttpHost() . '/', 'POST', [
             'user' => $user,
-            'trade_no' => $orderSave['data'],
+            'trade_no' => $tradeNo,
         ] + $request->only(['method', 'token']));
-        $orderCheckout = json_decode($orders->checkout($checkoutRequest)->getContent(), true);
-
-        return compact('couponCheck', 'orderSave', 'orderCheckout');
+        return json_decode(app(OrderController::class)->checkout($checkoutRequest)->getContent(), true);
     }
 
     private function validatedRequest(string $type, Request $source, array $input): FormRequest
@@ -110,7 +152,8 @@ class ApiController extends Controller
     private function respond(callable $action)
     {
         try {
-            return response()->json(['status' => 'success'] + $action());
+            $result = $action();
+            return is_array($result) ? response()->json(['status' => 'success'] + $result) : $result;
         } catch (ValidationException $e) {
             return response()->json([
                 'status' => 'error',
