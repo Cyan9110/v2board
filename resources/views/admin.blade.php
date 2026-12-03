@@ -34,7 +34,7 @@
 <script src="/assets/admin/risk.js?v={{$version}}-8"></script>
 <script src="/assets/admin/node-access.js?v={{$version}}"></script>
 <script src="/assets/admin/subscribe-exempt-accounts.js?v={{$version}}"></script>
-<script src="/assets/admin/umi.js?v={{$version}}-3"></script>
+<script src="/assets/admin/umi.js?v={{$version}}-5"></script>
 </body>
 
 </html>

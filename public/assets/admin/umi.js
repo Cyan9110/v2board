@@ -95708,7 +95708,14 @@
                     span: 6
                 }, "\u6298\u62b5\u91d1\u989d"), g.a.createElement(S["a"], {
                     span: 18
-                }, (this.state.order.surplus_amount / 100).toFixed(2))), g.a.createElement(_["a"], null), g.a.createElement(E["a"], {
+                }, (this.state.order.surplus_amount / 100).toFixed(2))), g.a.createElement(E["a"], {
+                    gutter: [16, 16],
+                    style: n
+                }, g.a.createElement(S["a"], {
+                    span: 6
+                }, "优惠券码"), g.a.createElement(S["a"], {
+                    span: 18
+                }, !this.state.order.coupon_id ? "未使用券码" : this.state.order.coupon_code == null ? "优惠券码已删除（ID：" + this.state.order.coupon_id + "）" : this.state.order.coupon_code)), g.a.createElement(_["a"], null), g.a.createElement(E["a"], {
                     gutter: [16, 16],
                     style: n
                 }, g.a.createElement(S["a"], {
