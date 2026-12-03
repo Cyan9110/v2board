@@ -35484,6 +35484,7 @@
                         this.turnstileWidget = window.turnstile.render(this.refs.turnstile, {
                             sitekey,
                             action: "login",
+                            size: "flexible",
                             callback: token => this.loginMounted && this.setState({ turnstileToken: token, verificationError: "" }),
                             "expired-callback": () => this.loginMounted && this.setState({ turnstileToken: "" }),
                             "error-callback": showError
