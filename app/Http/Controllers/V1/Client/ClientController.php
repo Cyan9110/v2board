@@ -15,6 +15,7 @@ use App\Services\SubscribeAccessService;
 use App\Services\UserService;
 use App\Utils\Helper;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
 
 class ClientController extends Controller
 {
@@ -97,9 +98,17 @@ class ClientController extends Controller
 
             $protocol = $protocol ?? General::class;
             $subscription = (new $protocol($user, $servers))->handle();
-            return $manualAccess
-                ? response($subscription)->header('Cache-Control', 'private, no-store')
-                : $subscription;
+            if (!$manualAccess) {
+                return $subscription;
+            }
+
+            if (!$subscription instanceof Response) {
+                $subscription = response($subscription);
+            }
+
+            $subscription->headers->set('Cache-Control', 'private, no-store');
+
+            return $subscription;
         }
     }
 
