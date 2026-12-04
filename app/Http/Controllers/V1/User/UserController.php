@@ -421,7 +421,7 @@ class UserController extends Controller
 
     public function resetSecurity(Request $request)
     {
-        abort(500, __('请提交工单重置订阅链接'));
+        abort(500, __('当前已关闭自助重置订阅，如需重置，请提交工单说明理由'));
     }
 
     public function getCombinedInfo(Request $request)
