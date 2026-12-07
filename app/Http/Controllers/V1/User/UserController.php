@@ -391,7 +391,8 @@ class UserController extends Controller
         }
 
         $user = $this->findSubscriptionUser($request->user['id']);
-        if (!$user || !(new UserService())->isAvailable($user)) {
+        if (!$user || !$user->plan_id || !(new UserService())->isAvailable($user)
+            || !Plan::whereKey($user->plan_id)->exists()) {
             abort(403, __('No active subscription.'));
         }
 
