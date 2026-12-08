@@ -14,6 +14,7 @@ use App\Models\Ticket;
 use App\Models\User;
 use App\Services\AuthService;
 use App\Services\OrderService;
+use App\Services\RiskControlService;
 use App\Services\SubscribeAccessService;
 use App\Services\UserService;
 use App\Utils\CacheKey;
@@ -391,6 +392,10 @@ class UserController extends Controller
         }
 
         $user = $this->findSubscriptionUser($request->user['id']);
+        if ($user && $user->token && RiskControlService::blocked('token', RiskControlService::tokenKey($user->token))) {
+            abort(403, '该订阅已被封禁，可提交工单申诉');
+        }
+
         if (!$user || !$user->plan_id || !(new UserService())->isAvailable($user)
             || !Plan::whereKey($user->plan_id)->exists()) {
             abort(403, __('No active subscription.'));
