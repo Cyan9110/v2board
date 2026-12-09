@@ -393,7 +393,7 @@ class UserController extends Controller
 
         $user = $this->findSubscriptionUser($request->user['id']);
         if ($user && $user->token && RiskControlService::blocked('token', RiskControlService::tokenKey($user->token))) {
-            abort(403, '该订阅已被封禁，可提交工单申诉');
+            abort(403, '该订阅已被封禁。如需申述，请提交工单。');
         }
 
         if (!$user || !$user->plan_id || !(new UserService())->isAvailable($user)
