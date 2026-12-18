@@ -198,14 +198,14 @@ class UserService
         return User::all();
     }
 
-    public function addBalance(int $userId, int $balance):bool
+    public function addBalance(int $userId, int $balance, bool $allowNegative = false):bool
     {
         $user = User::lockForUpdate()->find($userId);
         if (!$user) {
             return false;
         }
         $user->balance = $user->balance + $balance;
-        if ($user->balance < 0) {
+        if ($user->balance < 0 && !$allowNegative) {
             return false;
         }
         if (!$user->save()) {

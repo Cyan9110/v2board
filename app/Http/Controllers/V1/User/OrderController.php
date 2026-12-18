@@ -150,6 +150,11 @@ class OrderController extends Controller
         }
 
         DB::beginTransaction();
+        $user = User::lockForUpdate()->find($request->user['id']);
+        if (!$user || $userService->isNotCompleteOrderByUserId($request->user['id'])) {
+            DB::rollBack();
+            abort(500, __('You have an unpaid or pending order, please try again later or cancel it'));
+        }
         $order = new Order();
         $orderService = new OrderService($order);
         $order->user_id = $request->user['id'];
@@ -191,6 +196,15 @@ class OrderController extends Controller
         }
 
         $orderService->setInvite($user);
+
+        if ($user->balance < 0) {
+            $order->balance_amount = $user->balance;
+            $order->total_amount -= $order->balance_amount;
+            if (!$userService->addBalance($order->user_id, -$order->balance_amount)) {
+                DB::rollBack();
+                abort(500, __('Failed to create order'));
+            }
+        }
 
         if (!$order->save()) {
             DB::rollback();

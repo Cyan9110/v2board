@@ -287,7 +287,7 @@ class OrderService
         }
         if ($order->balance_amount) {
             $userService = new UserService();
-            if (!$userService->addBalance($order->user_id, $order->balance_amount)) {
+            if (!$userService->addBalance($order->user_id, $order->balance_amount, $order->balance_amount < 0)) {
                 DB::rollBack();
                 return false;
             }
