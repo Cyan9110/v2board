@@ -95943,7 +95943,7 @@
                     key: "commission_balance",
                     align: "right",
                     render: (e,t)=>{
-                        return 0 === t.status || 2 === t.status ? "-" : e ? (e / 100).toFixed(2) : "-"
+                        return g.a.createElement("span", {style: {whiteSpace: "nowrap"}}, 0 === t.status || 2 === t.status || !e ? "-" : (e / 100).toFixed(2));
                     }
                 }, {
                     title: g.a.createElement("span", null, "\u4f63\u91d1\u72b6\u6001 ", g.a.createElement(f["a"], {
@@ -95960,7 +95960,7 @@
                         if (!t.commission_balance)
                             return "-";
                         var n = ["default", "processing", "success", "error"];
-                        return 2 === t.commission_status ? g.a.createElement("div", null, g.a.createElement(u["a"], {
+                        return 2 === t.commission_status ? g.a.createElement("div", {style: {whiteSpace: "nowrap"}}, g.a.createElement(u["a"], {
                             status: n[e]
                         }), g.a.createElement("span", null, y["a"].commissionStatusText[e], " ")) : g.a.createElement("div", null, g.a.createElement(c["a"], {
                             trigger: ["click"],
@@ -95983,7 +95983,7 @@
                                     this.update(t.trade_no, "commission_status", e.key)
                                 }
                             }, "\u65e0\u6548"))
-                        }, g.a.createElement("div", null, g.a.createElement(u["a"], {
+                        }, g.a.createElement("div", {style: {whiteSpace: "nowrap"}}, g.a.createElement(u["a"], {
                             status: n[e]
                         }), g.a.createElement("span", null, y["a"].commissionStatusText[e], " "), g.a.createElement("a", {
                             href: "javascript:void(0);"
