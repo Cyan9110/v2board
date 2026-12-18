@@ -114,6 +114,8 @@ class AdminRoute
             $router->post('/order/assign', 'V1\\Admin\\OrderController@assign');
             $router->post('/order/paid', 'V1\\Admin\\OrderController@paid');
             $router->post('/order/cancel', 'V1\\Admin\\OrderController@cancel');
+            $router->post('/order/retryOpening', 'V1\\Admin\\OrderController@retryOpening');
+            $router->post('/order/setStatus', 'V1\\Admin\\OrderController@setStatus');
             $router->post('/order/detail', 'V1\\Admin\\OrderController@detail');
             // User
             $router->get ('/user/fetch', 'V1\\Admin\\UserController@fetch');

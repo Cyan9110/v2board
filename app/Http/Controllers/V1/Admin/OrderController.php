@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\OrderAssign;
 use App\Http\Requests\Admin\OrderFetch;
 use App\Http\Requests\Admin\OrderUpdate;
+use App\Jobs\OrderHandleJob;
 use App\Models\CommissionLog;
 use App\Models\Coupon;
 use App\Models\Order;
@@ -116,6 +117,35 @@ class OrderController extends Controller
         return response([
             'data' => true
         ]);
+    }
+
+    public function setStatus(Request $request)
+    {
+        $data = $request->validate([
+            'trade_no' => 'required|string',
+            'current_status' => 'required|integer|in:2,3,4',
+            'status' => 'required|integer|in:0,1,2,3,4|different:current_status',
+        ]);
+
+        $updated = Order::where('trade_no', $data['trade_no'])
+            ->where('status', $data['current_status'])
+            ->update(['status' => (int)$data['status']]);
+
+        if ($updated !== 1) abort(409, '订单状态已变化，请刷新后重试');
+
+        return response(['data' => true]);
+    }
+
+    public function retryOpening(Request $request)
+    {
+        $request->validate(['trade_no' => 'required|string']);
+        $order = Order::where('trade_no', $request->input('trade_no'))->first();
+        if (!$order) abort(404, '订单不存在');
+        if ((int)$order->status !== 1) abort(409, '只有开通中的订单可以重试开通');
+
+        OrderHandleJob::dispatch($order->trade_no);
+
+        return response(['data' => true]);
     }
 
     public function update(OrderUpdate $request)

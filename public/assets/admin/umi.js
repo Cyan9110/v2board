@@ -13458,6 +13458,20 @@
                         }, e)
                     })()
                 },
+                *setStatus({tradeNo, currentStatus, status}, {put}) {
+                    const result = yield Object(o["b"])("/" + window.settings.secure_path + "/order/setStatus", {
+                        trade_no: tradeNo,
+                        current_status: currentStatus,
+                        status
+                    });
+                    if (result && result.code === 200) yield put({type: "fetch"});
+                },
+                *retryOpening({tradeNo}, {put}) {
+                    const result = yield Object(o["b"])("/" + window.settings.secure_path + "/order/retryOpening", {
+                        trade_no: tradeNo
+                    });
+                    if (result && result.code === 200) yield put({type: "fetch"});
+                },
                 assign(e, t) {
                     var n = e.params
                       , r = e.callback
@@ -95882,10 +95896,23 @@
                     key: "status",
                     render: (e,t)=>{
                         var n = ["error", "processing", "default", "success", "default"];
+                        const canRewrite = [2, 3, 4].includes(e);
+                        const statuses = y["a"].orderStatusText;
                         return g.a.createElement("div", null, g.a.createElement(c["a"], {
-                            disabled: 0 !== e,
+                            disabled: 0 !== e && 1 !== e && !canRewrite,
                             trigger: ["click"],
-                            overlay: g.a.createElement(h["a"], null, g.a.createElement(h["a"].Item, {
+                            overlay: canRewrite ? g.a.createElement(h["a"], null, [0, 1, 2, 3, 4].filter(status => status !== e).map(status =>
+                                g.a.createElement(h["a"].Item, {
+                                    key: status,
+                                    onClick: () => {
+                                        if (!window.confirm("将订单状态改为「" + statuses[status] + "」？本操作只修改状态，不会同步调整余额、支付记录或套餐。")) return;
+                                        this.props.dispatch({type: "order/setStatus", tradeNo: t.trade_no, currentStatus: e, status});
+                                    }
+                                }, statuses[status])
+                            )) : 1 === e ? g.a.createElement(h["a"], null, g.a.createElement(h["a"].Item, {
+                                key: "retry-opening",
+                                onClick: () => this.props.dispatch({type: "order/retryOpening", tradeNo: t.trade_no})
+                            }, "重试开通")) : g.a.createElement(h["a"], null, g.a.createElement(h["a"].Item, {
                                 key: "1",
                                 onClick: e=>{
                                     this.props.dispatch({
@@ -95904,9 +95931,9 @@
                             }, "\u53d6\u6d88"))
                         }, g.a.createElement("div", null, g.a.createElement(u["a"], {
                             status: n[e]
-                        }), g.a.createElement("span", null, y["a"].orderStatusText[e], " "), 0 === e && g.a.createElement("a", {
+                        }), g.a.createElement("span", null, statuses[e], " "), (0 === e || 1 === e || canRewrite) && g.a.createElement("a", {
                             href: "javascript:void(0);"
-                        }, "\u6807\u8bb0\u4e3a ", g.a.createElement(d["a"], {
+                        }, "修改状态 ", g.a.createElement(d["a"], {
                             type: "caret-down"
                         })))))
                     }
