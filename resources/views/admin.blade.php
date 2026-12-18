@@ -6,6 +6,13 @@
     <link rel="stylesheet" href="/assets/admin/umi.css?v={{$version}}">
     <link rel="stylesheet" href="/assets/admin/custom.css?v={{$version}}">
     <style>
+        .admin-nowrap-table .ant-table-thead > tr > th,
+        .admin-nowrap-table .ant-table-tbody > tr > td {
+            white-space: nowrap;
+            word-break: normal !important;
+            overflow-wrap: normal;
+        }
+
         @media (orientation: portrait) and (max-width: 767px) {
             .admin-order-table .ant-table-thead > tr > th,
             .admin-order-table .ant-table-tbody > tr > td {
@@ -44,7 +51,7 @@
 <script src="/assets/admin/risk.js?v={{$version}}-8"></script>
 <script src="/assets/admin/node-access.js?v={{$version}}"></script>
 <script src="/assets/admin/subscribe-exempt-accounts.js?v={{$version}}"></script>
-<script src="/assets/admin/umi.js?v={{$version}}-9"></script>
+<script src="/assets/admin/umi.js?v={{$version}}-11"></script>
 </body>
 
 </html>

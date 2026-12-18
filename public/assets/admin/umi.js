@@ -71256,7 +71256,7 @@
                         this.forceUpdate()
                     }
                     ,
-                    className: "v2board-table",
+                    className: "v2board-table admin-nowrap-table",
                     tableLayout: "auto",
                     dataSource: b,
                     pagination: a()({}, x, {
@@ -71266,7 +71266,7 @@
                     }),
                     columns: N,
                     scroll: {
-                        x: 2000
+                        x: 1200
                     },
                     onChange: (e,t,n)=>this.tableOnChange(e, n)
                 }, g.a.createElement("ul", {
@@ -83167,12 +83167,13 @@
                         this.forceUpdate()
                     }
                     ,
+                    className: "admin-nowrap-table",
                     tableLayout: "auto",
                     dataSource: n,
                     columns: d,
                     pagination: !1,
                     scroll: {
-                        x: 2000
+                        x: 1200
                     }
                 }, m.a.createElement("ul", {
                     className: "ant-dropdown-menu ant-dropdown-menu-light ant-dropdown-menu-root ant-dropdown-menu-vertical"
