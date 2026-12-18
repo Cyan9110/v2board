@@ -5,6 +5,16 @@
     <link rel="stylesheet" href="/assets/admin/components.chunk.css?v={{$version}}">
     <link rel="stylesheet" href="/assets/admin/umi.css?v={{$version}}">
     <link rel="stylesheet" href="/assets/admin/custom.css?v={{$version}}">
+    <style>
+        @media (orientation: portrait) and (max-width: 767px) {
+            .admin-order-table .ant-table-thead > tr > th,
+            .admin-order-table .ant-table-tbody > tr > td {
+                white-space: nowrap;
+                word-break: normal !important;
+                overflow-wrap: normal;
+            }
+        }
+    </style>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,minimum-scale=1,user-scalable=no">
     <title>{{$title}}</title>
@@ -34,7 +44,7 @@
 <script src="/assets/admin/risk.js?v={{$version}}-8"></script>
 <script src="/assets/admin/node-access.js?v={{$version}}"></script>
 <script src="/assets/admin/subscribe-exempt-accounts.js?v={{$version}}"></script>
-<script src="/assets/admin/umi.js?v={{$version}}-8"></script>
+<script src="/assets/admin/umi.js?v={{$version}}-9"></script>
 </body>
 
 </html>

@@ -96091,6 +96091,7 @@
                 }, g.a.createElement(d["a"], {
                     type: "plus"
                 }), " \u6dfb\u52a0\u8ba2\u5355"))), g.a.createElement(o["a"], {
+                    className: "admin-order-table",
                     tableLayout: "auto",
                     dataSource: t,
                     pagination: s()({}, r, {
