@@ -26475,42 +26475,53 @@
                     type: "solution"
                 }))))), o.a.createElement("div", {
                     className: "bg-white js-chat-messages block-content block-content-full text-wrap-break-word overflow-y-auto ".concat(d.a.content),
-                    ref: "chat"
+                    ref: "chat",
+                    style: {bottom: 41}
                 }, null === (t = this.props.ticket) || void 0 === t ? void 0 : t.message.map(e=>{
                     return e.is_me ? o.a.createElement("div", null, o.a.createElement("div", {
                         className: "font-size-sm text-muted my-2 text-right"
                     }, h()(1e3 * e.created_at).format("YYYY/MM/DD HH:mm")), o.a.createElement("div", {
                         className: "text-right ml-4"
                     }, o.a.createElement("div", {
-                        className: "d-inline-block bg-gray-lighter px-3 py-2 mb-2 mw-100 rounded text-left"
+                        className: "d-inline-block bg-gray-lighter px-3 py-2 mb-2 mw-100 rounded text-left",
+                        style: {whiteSpace: "pre-wrap", overflowWrap: "anywhere"}
                     }, e.message))) : o.a.createElement("div", null, o.a.createElement("div", {
                         className: "font-size-sm text-muted my-2"
                     }, h()(1e3 * e.created_at).format("YYYY/MM/DD HH:mm")), o.a.createElement("div", {
                         className: "mr-4"
                     }, o.a.createElement("div", {
-                        className: "d-inline-block bg-success-lighter px-3 py-2 mb-2 mw-100 rounded text-left"
+                        className: "d-inline-block bg-success-lighter px-3 py-2 mb-2 mw-100 rounded text-left",
+                        style: {whiteSpace: "pre-wrap", overflowWrap: "anywhere"}
                     }, e.message)))
                 }
                 )), o.a.createElement("div", {
-                    className: "js-chat-form block-content p-2 bg-body-dark ".concat(d.a.input)
-                }, o.a.createElement("input", {
-                    onKeyDown: e=>this.props.onKeyDown(e, ()=>{
-                        this.refs.message && (this.refs.message.value = "")
-                    }
-                    ),
-                    ref: "message",
-                    type: "text",
+                    className: "js-chat-form block-content p-2 bg-body-dark ".concat(d.a.input),
+                    style: {display: "flex", alignItems: "center", height: 96}
+                }, o.a.createElement("textarea", {
+                    onKeyDown: e=>{
+                        if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !e.nativeEvent.isComposing) {
+                            e.preventDefault();
+                            this.props.onSend();
+                        }
+                    },
+                    value: this.props.message,
+                    style: {height: 80, resize: "none", minWidth: 0},
                     className: "js-chat-input bg-body-dark border-0 form-control form-control-alt",
-                    placeholder: "\u8f93\u5165\u5185\u5bb9\u56de\u590d\u5de5\u5355...",
+                    placeholder: "输入回复，回车换行，Ctrl / ⌘ + Enter 发送",
                     onChange: e=>this.props.onChange(e)
-                })))
+                }), o.a.createElement("button", {
+                    type: "button",
+                    className: "btn btn-primary ml-2 text-nowrap",
+                    disabled: this.props.sending || !this.props.message.trim(),
+                    onClick: this.props.onSend
+                }, "发送")))
             }
         }
         class v extends o.a.Component {
             constructor(e) {
                 super(e),
                 this.state = {
-                    message: void 0,
+                    message: "",
                     submit: {}
                 }
             }
@@ -26537,13 +26548,15 @@
             componentWillUnmount() {
                 clearTimeout(r)
             }
-            reply(e) {
+            reply() {
+                const message = this.state.message;
+                if (!message.trim() || this.props.ticket.replyLoading) return;
                 this.props.dispatch({
                     type: "ticket/reply",
                     id: this.props.match.params.ticket_id,
-                    msg: this.state.message,
+                    msg: message,
                     callback: ()=>{
-                        e()
+                        this.setState(state => state.message === message ? {message: ""} : null)
                     }
                 })
             }
@@ -26555,10 +26568,9 @@
                 return o.a.createElement(g, {
                     ticket: n,
                     user: e,
-                    onKeyDown: (e,t)=>{
-                        13 !== e.keyCode || r || this.reply(t)
-                    }
-                    ,
+                    message: this.state.message,
+                    sending: r,
+                    onSend: ()=>this.reply(),
                     onChange: e=>{
                         this.setState({
                             message: e.target.value
