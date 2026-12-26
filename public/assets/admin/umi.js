@@ -80933,6 +80933,16 @@
                 }
             },
             effects: {
+                *previewSni({params}) {
+                    const result = yield Object(o["b"])("/" + window.settings.secure_path + "/server/v2node/previewSni", params);
+                    return result && result.code === 200 ? result.data : null;
+                },
+                *batchTls({params}, {put}) {
+                    const result = yield Object(o["b"])("/" + window.settings.secure_path + "/server/v2node/batchTls", params);
+                    if (!result || result.code !== 200) return false;
+                    yield put({type: "serverManage/getNodes"});
+                    return true;
+                },
                 update(e, t) {
                     var n = e.id
                       , r = e.key
@@ -106278,6 +106288,9 @@
                         ref: "editor"
                     })));
                 case "tls_settings":
+                    if (e.protocol === "trojan" && Number(e.parent_id)) {
+                        return y.a.createElement("p", null, "此节点自动继承父节点 #" + e.parent_id + " 的 TLS 配置、SNI 和证书指纹。");
+                    }
                     return y.a.createElement(U, {
                         settings: ts,
                         tls: e.tls,
@@ -106826,6 +106839,265 @@
                 serverRoute: i
             }
         })(wV2node);
+        const batchProtocols = {trojan: "Trojan", vmess: "VMess", vless: "VLESS", shadowsocks: "Shadowsocks", anytls: "AnyTLS", hysteria2: "Hysteria2", tuic: "TUIC"};
+        class BatchV2node extends y.a.Component {
+            constructor(props) {
+                super(props);
+                this.state = {
+                    ids: [], query: "", role: "all", mode: "", sni: "", insecure: "", rejectSni: "", fingerprint: "", ech: "", echOuter: "", echKey: "", echConfig: "", regenerate: false, saving: false,
+                    sniMode: "", prefix: "files-", suffix: ".vc-net.top", length: "5",
+                    alphabet: "alphanumeric", names: null, previewing: false, convert: false, parent: "", source: "trojan", target: "trojan", tls: "", options: {}
+                };
+            }
+            switchProtocols(source, target) {
+                const convert = source !== target;
+                const tls = target === "shadowsocks" ? "0" : convert ? "1" : "";
+                this.setState({
+                    source, target, convert, tls, options: {}, parent: "", names: null,
+                    ids: source === this.state.source ? this.state.ids : [], role: "all", query: "",
+                    mode: convert && tls === "1" ? "remote" : "", sniMode: "", sni: "", regenerate: false,
+                    insecure: "", rejectSni: "", fingerprint: "", ech: "", echOuter: "", echKey: "", echConfig: ""
+                });
+            }
+            optionError() {
+                const {network_json, padding_json} = this.state.options;
+                try {
+                    if (network_json !== undefined) {
+                        const value = JSON.parse(network_json);
+                        if (!value || typeof value !== "object" || Array.isArray(value)) return "协议配置需要 JSON 对象";
+                    }
+                    if (padding_json !== undefined) {
+                        const value = JSON.parse(padding_json);
+                        if (!Array.isArray(value) || value.some(line => typeof line !== "string")) return "填充方案需要 JSON 字符串数组";
+                    }
+                } catch (error) { return "请检查 JSON 格式"; }
+                return "";
+            }
+            protocolFields(select) {
+                const el = y.a.createElement;
+                const {target, options, convert} = this.state;
+                const update = (key, value) => {
+                    const next = {...options};
+                    if (value === undefined) delete next[key];
+                    else next[key] = value;
+                    if (key === "obfs" && value === "none") delete next.obfs_password;
+                    this.setState({options: next});
+                };
+                const choose = (label, key, values) => select(label, options[key] || "", values,
+                    value => update(key, value || undefined), true, convert && key !== "network" ? "使用目标协议默认值" : "保持原设置");
+                const input = (label, key, type) => el("label", {className: "d-block mb-3"}, label,
+                    el("input", {className: "form-control", type, min: 0, value: options[key] || "", placeholder: "留空不修改",
+                        onChange: e => update(key, e.target.value || undefined)}));
+                const selected = this.props.nodes.filter(n => n.type === "v2node" && this.state.ids.includes(n.id));
+                const templates = {
+                    tcp: {acceptProxyProtocol: false}, ws: {path: "/", headers: {Host: "example.com"}},
+                    grpc: {serviceName: "GunService"}, http: {path: "/", Host: "example.com"},
+                    httpupgrade: {path: "/", host: "example.com"}, xhttp: {path: "/", host: "example.com", mode: "auto", extra: {}}
+                };
+                const transport = options.network || (selected[0] && selected[0].network);
+                const json = (label, key, empty) => el("div", {className: "mb-3"},
+                    el("label", {className: "d-block"}, el("input", {type: "checkbox", checked: options[key] !== undefined,
+                        onChange: e => update(key, e.target.checked ? "" : undefined)}), " " + label),
+                    options[key] !== undefined && el("div", null,
+                        key === "network_json" && templates[transport] && el("button", {type: "button", className: "btn btn-link px-0 mr-3",
+                            onClick: () => update(key, JSON.stringify(templates[transport], null, 2))}, "填入 " + transport + " 示例"),
+                        el("button", {type: "button", className: "btn btn-link px-0", onClick: () => update(key, empty)}, "清空配置"),
+                        el("textarea", {className: "form-control text-monospace", rows: 7, spellCheck: false, value: options[key],
+                            onChange: e => update(key, e.target.value)}),
+                        el("small", {className: "text-muted"}, "整份替换所选节点的配置，填写 " + empty + " 可清空。")));
+                const networks = {tcp: "TCP", ws: "WebSocket", grpc: "gRPC"};
+                if (target !== "trojan") Object.assign(networks, {httpupgrade: "HTTPUpgrade", xhttp: "XHTTP"});
+                const flag = {"0": "否", "1": "是"};
+                return el("div", null,
+                    !["tuic", "hysteria2"].includes(target) && el(y.a.Fragment, null,
+                        choose("传输协议", "network", target === "shadowsocks" ? {tcp: "TCP", http: "HTTP 伪装"} : networks),
+                        json("编辑协议配置（JSON）", "network_json", "{}"),
+                        (convert || options.network) && el("p", {className: "text-muted"}, "不兼容的传输方式将改为 TCP。更换传输方式会清空原传输配置和可信 XFF。")),
+                    target === "shadowsocks" && choose("加密方式", "cipher", Object.fromEntries(
+                        ["aes-128-gcm","aes-192-gcm","aes-256-gcm","chacha20-ietf-poly1305","2022-blake3-aes-128-gcm","2022-blake3-aes-256-gcm"].map(v => [v, v]))),
+                    target === "vless" && el(y.a.Fragment, null,
+                        choose("VLESS 加密", "encryption", {none: "无", mlkem768x25519plus: "MLKEM768X25519PLUS"}),
+                        choose("流控", "flow", {none: "无", "xtls-rprx-vision": "xtls-rprx-vision"})),
+                    target === "anytls" && json("编辑填充方案（JSON）", "padding_json", "[]"),
+                    target === "tuic" && el(y.a.Fragment, null,
+                        choose("禁用 SNI", "disable_sni", flag), choose("UDP 中继方式", "udp_relay_mode", {native: "native", quic: "quic"}),
+                        choose("拥塞控制", "congestion_control", {cubic: "cubic", new_reno: "new_reno", bbr: "bbr"}),
+                        choose("0-RTT 握手", "zero_rtt_handshake", flag)),
+                    target === "hysteria2" && el(y.a.Fragment, null,
+                        choose("混淆", "obfs", {none: "无", salamander: "Salamander"}),
+                        options.obfs !== "none" && input("混淆密码", "obfs_password", "password"),
+                        input("上行 Mbps", "up_mbps", "number"), input("下行 Mbps", "down_mbps", "number")),
+                    this.optionError() && el("p", {className: "text-danger"}, this.optionError()));
+            }
+            selectedRoots() {
+                return this.props.nodes.filter(node => node.type === "v2node" && !Number(node.parent_id) &&
+                    this.state.ids.includes(node.id)).map(node => node.id);
+            }
+            async preview() {
+                const {prefix, suffix, length, alphabet, source} = this.state;
+                const ids = this.selectedRoots();
+                this.setState({previewing: true, names: null});
+                try {
+                    const names = await this.props.dispatch({
+                        type: "serverV2node/previewSni", params: {ids, prefix, suffix, length, alphabet, source_protocol: source}
+                    });
+                    this.setState({names});
+                } finally {
+                    this.setState({previewing: false});
+                }
+            }
+            invalidEch() {
+                const {ech, echOuter, echKey, echConfig} = this.state;
+                return ech === "custom" && (!echOuter.trim() || Boolean(echKey.trim()) !== Boolean(echConfig.trim()));
+            }
+            async save() {
+                const {ids, mode, sni, insecure, rejectSni, fingerprint, regenerate, saving} = this.state;
+                const {source, target, tls, options, parent, convert} = this.state;
+                const roots = this.selectedRoots();
+                if (saving || !ids.length || this.optionError() || (roots.length && this.invalidEch())) return;
+                const params = {ids, source_protocol: source, target_protocol: target, ...options};
+                if (convert && parent && roots.length < ids.length) params.target_parent_id = parent;
+                if (tls && roots.length && target !== "shadowsocks") params.tls = tls;
+                if (roots.length && tls !== "0") {
+                    if (mode) params.cert_mode = mode;
+                    if (this.state.sniMode === "fixed") params.server_name = sni.trim();
+                    if (this.state.sniMode === "random" && this.state.names) params.names = this.state.names;
+                    if (insecure) params.allow_insecure = insecure;
+                    if (rejectSni !== "") params.reject_unknown_sni = rejectSni;
+                    if (fingerprint) params.fingerprint = fingerprint;
+                    const {ech, echOuter, echKey, echConfig} = this.state;
+                    if (ech && this.selectedRoots().length) {
+                        params.ech = ech;
+                        if (ech === "custom") {
+                            params.ech_server_name = echOuter.trim();
+                            if (echKey.trim()) {
+                                params.ech_key = echKey.trim();
+                                params.ech_config = echConfig.trim();
+                            }
+                        }
+                    }
+                    if (regenerate) params.regenerate = true;
+                }
+                const prompt = "确认修改 " + ids.length + " 个 " + batchProtocols[source] + " 节点" +
+                    (convert ? "为 " + batchProtocols[target] + "？原协议专属配置将被重置，请更新订阅。" : "？");
+                if (!window.confirm(prompt +
+                    (params.ech ? "将覆盖所选父节点和独立节点的 ECH 设置，请更新订阅。" : "") +
+                    (params.tls === "0" || mode === "none" ? "将关闭 TLS。" : "") +
+                    (params.target_parent_id ? "全部所选子节点都将改用父节点 #" + parent + "。" : "") +
+                    (params.network_json ? "将替换所选节点的传输配置。" : "") +
+                    (regenerate || params.names || params.server_name ? "面板下发的证书会随 SNI 变更而重新生成，请更新订阅。" : ""))) return;
+                this.setState({saving: true});
+                try {
+                    if (await this.props.dispatch({type: "serverV2node/batchTls", params})) this.props.close();
+                } finally {
+                    this.setState({saving: false});
+                }
+            }
+            render() {
+                const el = y.a.createElement;
+                const {ids, query, mode, sni, insecure, rejectSni, fingerprint, regenerate, saving} = this.state;
+                const {sniMode, names, previewing, alphabet} = this.state;
+                const changePreview = changes => this.setState({...changes, names: null});
+                const field = (label, key, type = "text") => el("label", {className: "d-block mb-2"}, label,
+                    el("input", {className: "form-control", type, value: this.state[key],
+                        onChange: e => changePreview({[key]: e.target.value})}));
+                const {convert, parent, source, target, tls, options} = this.state;
+                const security = {1: "TLS"};
+                if (["vless", "vmess"].includes(target)) security[0] = "无";
+                if (["vless", "anytls"].includes(target)) security[2] = "REALITY";
+                const roots = this.selectedRoots();
+                const needsRealityName = tls === "2" && !sniMode && this.props.nodes.some(node =>
+                    node.type === "v2node" && roots.includes(node.id) && (Number(node.tls) !== 2 || !(node.tls_settings || {}).server_name));
+                const invalidSni = needsRealityName || (roots.length && (sniMode === "random" ? !names : sniMode === "fixed" && !sni.trim()));
+                const parents = {};
+                this.props.nodes.forEach(node => {
+                    if (node.type === "v2node" && node.protocol === target && !Number(node.parent_id)) parents[node.id] = "#" + node.id + " " + node.name;
+                });
+                const {role} = this.state;
+                const parentIds = new Set(this.props.nodes.filter(n => n.type === "v2node").map(n => Number(n.parent_id)));
+                const roleOf = node => Number(node.parent_id) ? "child" : parentIds.has(Number(node.id)) ? "parent" : "single";
+                const roles = {all: "全部", parent: "父节点", child: "子节点", single: "独立节点"};
+                const hasProtocolChanges = Object.keys(options).length > 0;
+                const hasSecurityChanges = roots.length && target !== "shadowsocks" &&
+                    (tls || mode || sniMode || insecure || rejectSni || fingerprint || this.state.ech || regenerate);
+                const nodes = this.props.nodes.filter(node => node.type === "v2node" &&
+                    (role === "all" || roleOf(node) === role) &&
+                    node.protocol === source &&
+                    [node.id, node.name, node.host].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
+                const modes = {self: "自签名", remote: "自签名（面板下发）", http: "HTTP 申请", dns: "DNS 申请", none: "关闭 TLS"};
+                const select = (label, value, options, change, allowKeep = true, keepLabel = "保持原设置") => el("label", {className: "d-block mb-3"}, label,
+                    el("select", {className: "form-control", value, onChange: e => change(e.target.value)},
+                        allowKeep && el("option", {value: ""}, keepLabel),
+                        Object.keys(options).map(key => el("option", {key, value: key}, options[key]))));
+                return el(R["a"], {id: "batch-v2node", title: "批量编辑 V2Node", width: "min(540px, 100vw)", visible: this.props.visible,
+                    maskClosable: true, onClose: () => { if (!saving && !previewing) this.props.close(); }},
+                    el("fieldset", {disabled: saving || previewing},
+                        el("div", {className: "row"},
+                            el("div", {className: "col-6"}, select("来源协议", source, batchProtocols, value => this.switchProtocols(value, value), false)),
+                            el("div", {className: "col-6"}, select("目标协议", target, batchProtocols, value => this.switchProtocols(source, value), false))),
+                        el("p", {className: "text-muted"}, convert ?
+                            "转换时保留地址、端口和兼容的传输配置，重置原协议专属参数。请同时勾选父子节点，或为子节点指定目标父节点。" :
+                            "同协议编辑仅修改指定项。安全设置只应用于父节点和独立节点。"),
+                        select("节点类型", role, roles, value => this.setState({role: value}), false),
+                        el("input", {className: "form-control mb-2", placeholder: "搜索节点 ID、名称或地址", value: query,
+                            onChange: e => this.setState({query: e.target.value})}),
+                        el("div", {className: "mb-2"},
+                            el("button", {type: "button", className: "btn btn-link p-0", onClick: () =>
+                                changePreview({ids: Array.from(new Set(ids.concat(nodes.map(node => node.id))))})}, "全选筛选结果"),
+                            el("button", {type: "button", className: "btn btn-link", onClick: () => changePreview({ids: [], parent: ""})}, "清空选择"),
+                            "共选 " + ids.length + " 个（含其他筛选条件下的选择）"),
+                        el("div", {className: "mb-3", style: {maxHeight: "32vh", overflowY: "auto"}},
+                            !nodes.length && "没有匹配的节点",
+                            nodes.map(node => el("label", {key: node.id, className: "d-block"},
+                                el("input", {type: "checkbox", checked: ids.includes(node.id), onChange: e =>
+                                    changePreview({ids: e.target.checked ? ids.concat(node.id) : ids.filter(id => id !== node.id)})}),
+                                el("span", {className: "badge mx-1 " + ({parent: "badge-primary", child: "badge-info", single: "badge-secondary"})[roleOf(node)]}, roles[roleOf(node)]),
+                                "#" + node.id + " " + node.name,
+                                Number(node.parent_id) ? "（父节点 #" + node.parent_id + "）" :
+                                    Number(node.tls) === 2 ? " · REALITY" : Number(node.tls) === 1 ? " · " + (modes[(node.tls_settings || {}).cert_mode] || "自签名") : ""))),
+                        convert && ids.length > roots.length && select("所选子节点的父节点", parent, parents, value => this.setState({parent: value}), true, "各自沿用原父节点"),
+                        this.protocolFields(select),
+                        target !== "shadowsocks" && roots.length > 0 && el(y.a.Fragment, null,
+                        select("安全性", tls, security, value => this.setState({tls: value, names: null, sniMode: "", regenerate: false,
+                            mode: convert && value === "1" ? "remote" : "", ech: "", echOuter: "", echKey: "", echConfig: "",
+                            rejectSni: "", fingerprint: "", insecure: ""}), !convert),
+                        tls !== "0" && el(y.a.Fragment, null,
+                        tls !== "2" &&
+                        select("TLS / 证书模式", mode, modes, value => this.setState({mode: value, regenerate: false}), !convert),
+                        mode === "remote" && el("div", {className: "mb-3"},
+                            !convert && el("label", null, el("input", {type: "checkbox", checked: regenerate,
+                                onChange: e => this.setState({regenerate: e.target.checked})}), " 重新生成已有证书"),
+                            el("div", {className: "text-muted"}, "切换至面板下发或更换证书时使用新文件路径。生效后请更新订阅。")),
+                        select("Server Name (SNI)", sniMode, {fixed: "固定值", random: "随机生成"}, value => changePreview({sniMode: value})),
+                        needsRealityName && el("p", {className: "text-danger"}, "启用 REALITY 需要设置 Server Name。"),
+                        sniMode === "fixed" && field("固定 SNI", "sni"),
+                        sniMode === "random" && el("div", {className: "mb-3"},
+                            field("固定前缀", "prefix"), field("随机字符长度", "length", "number"), field("域名后缀", "suffix"),
+                            el("label", {className: "d-block mb-2"}, "随机字符类型",
+                                el("select", {className: "form-control", value: alphabet, onChange: e => changePreview({alphabet: e.target.value})},
+                                    el("option", {value: "alphanumeric"}, "小写字母 + 数字"),
+                                    el("option", {value: "letters"}, "纯小写字母"))),
+                            el(l["a"], {disabled: !ids.length, loading: previewing, onClick: () => this.preview()}, names ? "重新随机生成" : "生成预览"),
+                            names && el("div", {className: "mt-2", style: {maxHeight: 180, overflowY: "auto", overflowWrap: "anywhere"}},
+                                roots.map(id => el("div", {key: id}, "#" + id + " · " + names[id])))),
+                        select("FingerPrint", fingerprint, {chrome: "Chrome", firefox: "Firefox", safari: "Safari", ios: "iOS",
+                            android: "Android", edge: "Edge", "360": "360", qq: "QQ"}, value => this.setState({fingerprint: value})),
+                        tls !== "2" && select("Reject unknown sni", rejectSni, {"0": "关闭", "1": "开启"}, value => this.setState({rejectSni: value})),
+                        tls !== "2" && select("ECH (Encrypted Client Hello)", this.state.ech, {none: "无（关闭）", cloudflare: "Cloudflare", custom: "自定义 SNI"},
+                            ech => this.setState({ech, echOuter: "", echKey: "", echConfig: ""})),
+                        this.state.ech === "cloudflare" && el("p", {className: "text-muted"}, "由 Cloudflare 托管 ECH，无需填写密钥。"),
+                        this.state.ech === "custom" && el("div", {className: "mb-3"},
+                            ...[["echOuter", "ECH Server Name（外层 SNI，必填）"], ["echKey", "ECH Key（服务端私钥）"], ["echConfig", "ECH Config（客户端配置）"]].map(([key, label]) =>
+                                el("label", {key, className: "d-block mb-2"}, label,
+                                    el("input", {className: "form-control", type: key === "echKey" ? "password" : "text", autoComplete: "off",
+                                        value: this.state[key], onChange: e => this.setState({[key]: e.target.value})}))),
+                            el("small", {className: "text-muted"}, "Key 和 Config 同时留空时，每个父节点和独立节点将生成各自的新密钥对。成对填写时，所选节点将共用该配置。")),
+                        select("跳过证书验证", insecure, {"0": "否", "1": "是"}, value => this.setState({insecure: value})))),
+                        el(l["a"], {type: "primary", loading: saving, disabled: previewing || invalidSni || !!this.optionError() ||
+                            (roots.length > 0 && this.invalidEch()) || !ids.length || !(convert || hasProtocolChanges || hasSecurityChanges),
+                            onClick: () => this.save()}, "保存修改")));
+            }
+        }
         class q extends y.a.Component {
             constructor(e) {
                 super(e),
@@ -107129,7 +107401,11 @@
                     style: {
                         padding: 15
                     }
-                }, y.a.createElement(d["a"], {
+                }, y.a.createElement(l["a"], {className: "mr-2", disabled: A,
+                    onClick: () => this.setState(state => ({batchV2node: true, batchSession: (state.batchSession || 0) + 1}))}, "批量编辑 V2Node"),
+                this.state.batchSession && y.a.createElement(BatchV2node, {key: this.state.batchSession, visible: this.state.batchV2node, nodes: E, dispatch: this.props.dispatch,
+                    close: () => this.setState({batchV2node: false})}),
+                y.a.createElement(d["a"], {
                     overlay: y.a.createElement(p["a"], null, y.a.createElement(p["a"].Item, null, y.a.createElement(mV2node, {
                         key: Math.random()
                     }, y.a.createElement("a", null, this.getTypeTag("v2node", "V2node")))), y.a.createElement(p["a"].Item, null, y.a.createElement(w["a"], {

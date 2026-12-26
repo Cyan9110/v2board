@@ -202,6 +202,21 @@ class ServerService
             $v2node[$key]['type'] = 'v2node';
             $v2node[$key]['last_check_at'] = Cache::get(CacheKey::get('SERVER_V2NODE_LAST_CHECK_AT', $v['id']));
             if (!in_array($user->group_id, $v['group_id'])) continue;
+            if ($v['protocol'] === 'trojan' && $v['parent_id']) {
+                $origin = $v;
+                $visited = [];
+                while ($origin['parent_id']) {
+                    $visited[$origin['id']] = true;
+                    $parentId = $origin['parent_id'];
+                    $origin = $v2node[$parentId] ?? null;
+                    if (!$origin || isset($visited[$parentId]) || $origin['protocol'] !== 'trojan') {
+                        continue 2;
+                    }
+                }
+                $v['tls'] = $origin['tls'];
+                $v['tls_settings'] = $origin['tls_settings'] ?? [];
+                $v['disable_sni'] = $origin['disable_sni'];
+            }
             if (isset($v2node[$v['parent_id']])) {
                 $v2node[$key]['last_check_at'] = Cache::get(CacheKey::get('SERVER_V2NODE_LAST_CHECK_AT', $v['parent_id']));
                 $v2node[$key]['created_at'] = $v2node[$v['parent_id']]['created_at'];

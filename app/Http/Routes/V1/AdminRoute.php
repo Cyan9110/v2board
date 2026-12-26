@@ -104,6 +104,8 @@ class AdminRoute
                 'prefix' => 'server/v2node'
             ], function ($router) {
                 $router->post('save', 'V1\\Admin\\Server\\V2nodeController@save');
+            $router->post('batchTls', 'V1\\Admin\\Server\\V2nodeController@batchTls');
+                $router->post('previewSni', 'V1\\Admin\\Server\\V2nodeController@previewSni');
                 $router->post('drop', 'V1\\Admin\\Server\\V2nodeController@drop');
                 $router->post('update', 'V1\\Admin\\Server\\V2nodeController@update');
                 $router->post('copy', 'V1\\Admin\\Server\\V2nodeController@copy');
