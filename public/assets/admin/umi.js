@@ -107397,12 +107397,14 @@
                 }, y.a.createElement("div", {
                     className: "bg-white"
                 }, y.a.createElement("div", {
-                    className: "v2board-table-action",
+                    className: "v2board-table-action admin-node-toolbar",
                     style: {
                         padding: 15
                     }
-                }, y.a.createElement(l["a"], {className: "mr-2", disabled: A,
-                    onClick: () => this.setState(state => ({batchV2node: true, batchSession: (state.batchSession || 0) + 1}))}, "批量编辑 V2Node"),
+                }, y.a.createElement(l["a"], {className: "mr-2 admin-node-batch", disabled: A,
+                    onClick: () => this.setState(state => ({batchV2node: true, batchSession: (state.batchSession || 0) + 1}))},
+                    y.a.createElement("span", {className: "admin-node-desktop"}, "批量编辑 V2Node"),
+                    y.a.createElement("span", {className: "admin-node-mobile"}, y.a.createElement(m["a"], {type: "edit"}), "批量编辑")),
                 this.state.batchSession && y.a.createElement(BatchV2node, {key: this.state.batchSession, visible: this.state.batchV2node, nodes: E, dispatch: this.props.dispatch,
                     close: () => this.setState({batchV2node: false})}),
                 y.a.createElement(d["a"], {
@@ -107423,14 +107425,14 @@
                     }, y.a.createElement("a", null, this.getTypeTag("vless", "VLess")))), y.a.createElement(p["a"].Item, null, y.a.createElement(mAnyTLS, {
                         key: Math.random()
                     }, y.a.createElement("a", null, this.getTypeTag("anytls", "AnyTLS")))))
-                }, y.a.createElement(l["a"], null, y.a.createElement(m["a"], {
+                }, y.a.createElement(l["a"], {className: "admin-node-add", "aria-label": "新增节点"}, y.a.createElement(m["a"], {
                     type: "plus"
-                }))), y.a.createElement(s["a"], {
+                }), y.a.createElement("span", {className: "admin-node-mobile"}, "新增节点"))), y.a.createElement(s["a"], {
                     placeholder: "\u8f93\u5165\u4efb\u610f\u5173\u952e\u5b57\u641c\u7d22",
                     style: {
                         width: 200
                     },
-                    className: "ml-2",
+                    className: "ml-2 admin-node-search",
                     onChange: e=>this.setState({
                         searchKey: e.target.value
                     })
@@ -107438,7 +107440,7 @@
                     style: {
                         float: "right"
                     },
-                    type: "primary",
+                    className: "admin-node-sort", type: "primary",
                     onClick: ()=>{
                         A ? this.props.dispatch({
                             type: "serverManage/saveSort"
