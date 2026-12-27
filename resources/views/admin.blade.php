@@ -21,45 +21,18 @@
                 overflow-wrap: normal;
             }
         }
-        .admin-node-toolbar .admin-node-mobile { display: none; }
-
         @media (max-width: 767.98px) {
             .v2board-table-action.admin-node-toolbar {
                 position: static;
                 display: grid;
-                grid-template-columns: repeat(2, minmax(0, 1fr));
-                gap: 10px;
-                box-sizing: border-box;
+                grid-template-columns: minmax(0, 1fr) auto;
+                row-gap: 8px;
             }
-            .admin-node-toolbar .admin-node-desktop { display: none; }
-            .admin-node-toolbar .admin-node-mobile,
-            .admin-node-toolbar > .ant-btn {
-                display: inline-flex;
-                align-items: center;
-                justify-content: center;
-                gap: 6px;
-            }
-            .admin-node-toolbar > .ant-btn,
             .admin-node-toolbar .admin-node-search {
+                grid-column: 1 / -1;
                 width: 100% !important;
-                min-width: 0;
-                height: 40px;
-                margin: 0 !important;
-                border-radius: 6px;
-                box-sizing: border-box;
+                margin-left: 0 !important;
             }
-            .admin-node-toolbar .admin-node-add {
-                grid-column: 2;
-                grid-row: 1;
-                background: #1769cf;
-                border-color: #1769cf;
-                color: #fff;
-            }
-            .admin-node-toolbar .admin-node-add .admin-node-mobile { margin-left: 0; }
-            .admin-node-toolbar .admin-node-batch { grid-area: 1 / 1; }
-            .admin-node-toolbar .admin-node-sort,
-            .admin-node-toolbar .admin-node-search { grid-column: 1 / -1; }
-            .admin-node-toolbar .admin-node-search { font-size: 16px; }
             .admin-node-toolbar + .v2board-table {
                 padding-top: 0;
             }
@@ -94,7 +67,7 @@
 <script src="/assets/admin/risk.js?v={{$version}}-8"></script>
 <script src="/assets/admin/node-access.js?v={{$version}}"></script>
 <script src="/assets/admin/subscribe-exempt-accounts.js?v={{$version}}"></script>
-<script src="/assets/admin/umi.js?v={{$version}}-23"></script>
+<script src="/assets/admin/umi.js?v={{$version}}-24"></script>
 </body>
 
 </html>
