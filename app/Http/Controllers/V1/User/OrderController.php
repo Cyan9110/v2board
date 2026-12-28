@@ -271,7 +271,7 @@ class OrderController extends Controller
                 $scheme = $hostParts['scheme'] ?? 'https';
                 $port = isset($hostParts['port']) ? ":{$hostParts['port']}" : '';
                 // 重新拼接为目标主域名
-                $host = "{$scheme}://www.vcnets.top{$port}";
+                $host = "{$scheme}://www.vcnet.top{$port}";
             }
         }
         $result = $paymentService->pay([
