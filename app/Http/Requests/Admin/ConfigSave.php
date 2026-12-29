@@ -61,6 +61,7 @@ class ConfigSave extends FormRequest
         'server_api_url' => 'nullable|string',
         'server_token' => 'nullable|min:16',
         'server_pull_interval' => 'integer',
+        'ip_risk_rules' => 'sometimes|required|array',
         'user_ip_retention_days' => 'sometimes|required|integer|between:1,365',
         'server_push_interval' => 'integer',
         'device_limit_mode' => 'in:0,1',

@@ -6331,6 +6331,10 @@
                     defaultValue: u.server_device_online_min_traffic,
                     onChange: e=>this.set("server", "server_device_online_min_traffic", e.target.value)
                 }))), f.a.createElement("div", null, f.a.createElement(m, {
+                    title: "账户异常评分",
+                    description: "配置连接 IP 数量、跨地区分值及风险等级。规则仅用于管理员核查。"
+                }, f.a.createElement("button", {type: "button", className: "ant-btn",
+                    onClick: () => window.editIpRiskRules()}, "配置风险规则"))), f.a.createElement("div", null, f.a.createElement(m, {
                     title: "用户连接 IP 记录保存期限",
                     description: "默认 30 天，可设置 1 至 365 天，含今天。每日零点清理过期记录，延长保存期限无法恢复已删除的数据。"
                 }, f.a.createElement(a["a"], {
@@ -70923,7 +70927,7 @@
                 super(props);
                 this.state = {days: 30, page: 1, loading: true, data: null, error: false};
             }
-            componentDidMount() { this.load(30, 1); }
+            componentDidMount() { this.load(this.props.riskDetail ? 0 : 30, 1); }
             componentWillUnmount() { this.closed = true; }
             async load(days, page) {
                 this.setState({days, page, loading: true, error: false});
@@ -70966,6 +70970,9 @@
                             " · " + (counts[n] ?? "—"), () => this.load(n, 1), n === days || counts[n] === undefined, n === days))),
                     el("small", {className: "d-block mt-2 text-muted"}, !data.counts ? "历史表尚未创建，仅显示最近 100 秒上报的 IP。" :
                         days ? "按自然日跨节点去重，含今天。每 5 分钟入库，次数为节点上报次数。" : "最近 100 秒上报的独立 IP，按节点显示最后上报时间。"),
+                    data.risk && el("details", {className: "mt-2", open: this.props.riskDetail || undefined},
+                        el("summary", {style: {cursor: "pointer"}}, "账户异常评分 " + data.risk.score + " / 100 · " + data.risk.level),
+                        el("small", {className: "text-muted"}, window.describeIpScore(data.risk) + "。仅供核查，不随历史日期筛选变化。")),
                     days === 0 && data.live_flags && data.live_flags.length > 0 &&
                         el("div", {className: "mt-2 text-warning"}, data.live_flags.map(flag => window.connectionIpFlags[flag]).join(" · ")),
                     el("div", {style: {maxHeight: "40vh", overflowY: "auto"}, key: days + "-" + page},
@@ -71016,7 +71023,7 @@
             tableOnChange(e, t) {
                 const previous = this.props.user.sort || {};
                 const sort = t.order ? {sort_type: t.order === "ascend" ? "ASC" : "DESC", sort: t.columnKey} : {};
-                const ipChanged = (previous.sort === "connection_ips" || sort.sort === "connection_ips") &&
+                const ipChanged = [previous.sort, sort.sort].some(key => ["connection_ips", "risk_score"].includes(key)) &&
                     (previous.sort !== sort.sort || previous.sort_type !== sort.sort_type);
                 Object(L["j"])("user_manage_page_size", e.pageSize),
                 this.props.dispatch({
@@ -71117,6 +71124,19 @@
                     cancelText: "\u53d6\u6d88"
                 })
             }
+            renderUserRisk(user) {
+                const el = g.a.createElement;
+                if (user.risk_score == null) return el("span", {className: "text-muted"}, "已关闭");
+                const color = {"高": "text-danger", "中": "text-warning", "低": "text-success"}[user.risk_level] || "text-muted";
+                return el("button", {
+                    type: "button", title: "查看风险详情", className: "btn btn-link p-0 text-nowrap " + color,
+                    onClick: () => p["a"].info({
+                        title: "用户 #" + user.id + " · 风险详情",
+                        okText: "关闭", maskClosable: true, width: 520,
+                        content: el(UserIpStats, {id: user.id, dispatch: this.props.dispatch, riskDetail: true})
+                    })
+                }, (user.risk_score ? user.risk_level + "风险" : "未触发") + " · " + user.risk_score + " 分");
+            }
             renderConnectionIps(user) {
                 const el = g.a.createElement;
                 return el("button", {
@@ -71210,6 +71230,12 @@
                     sorter: true,
                     sortDirections: ["descend", "ascend"],
                     render: (_, user) => this.renderConnectionIps(user)
+                }, {
+                    title: "风险等级",
+                    key: "risk_score",
+                    sorter: true,
+                    sortDirections: ["descend", "ascend"],
+                    render: (_, user) => this.renderUserRisk(user)
                 }, {
                     title: "\u5230\u671f\u65f6\u95f4",
                     dataIndex: "expired_at",

@@ -444,22 +444,27 @@ function mountIpStatistics(container, url) {
     };
 }
 
-window.connectionIpFlags = {multiple: "多 IP 在线", province: "跨省", country: "跨国家 / 地区"};
+window.connectionIpFlags = {multiple: "多 IP 在线", city: "跨城市", province: "跨省", country: "跨国家 / 地区"};
 
 function mountOnlineIps(container, url) {
     const panel = document.createElement("details");
     panel.className = "border-bottom mb-3 pb-2";
     panel.innerHTML = `
-        <summary class="font-weight-bold text-primary" style="cursor:pointer">同时在线及跨地区检测</summary>
+        <summary class="font-weight-bold text-primary" style="cursor:pointer">同时在线及跨地区检测 · 账户异常评分</summary>
         <form class="d-flex flex-wrap align-items-center mt-2" style="gap:8px">
             <select class="ant-input" name="mode" aria-label="检测类型" style="width:auto">
-                <option value="multiple">多 IP 在线</option><option value="province">跨省</option>
+                <option value="multiple">多 IP 在线</option><option value="city">跨城市</option><option value="province">跨省</option>
                 <option value="country">跨国家 / 地区</option><option value="all">全部在线账户</option>
             </select>
             <label class="mb-0">最少 IP 数 <input class="ant-input" type="number" name="minimum" value="1" min="1" max="10000" required style="width:90px"></label>
+            <label class="mb-0">最低评分 <input class="ant-input" type="number" name="min_score" value="0" min="0" max="100" required style="width:80px"></label>
             <button class="ant-btn" type="submit">刷新检测</button>
+            <button class="ant-btn" type="button" data-editor>配置风险规则</button>
         </form>
-        <small class="text-muted">按最近 100 秒的节点上报去重。跨省仅比较同一国家或地区内已知的省级归属地。双栈、切换网络或定位偏差都可能产生多 IP，仅供核查。</small>
+        <small class="text-muted">在线筛选依据最近 100 秒上报。评分仅统计 IPv4，地区评分合并今日已入库和当前在线的 IPv4 地址，不要求同时在线。跨城市仅比较已知城市。跨省仅比较同一国家或地区内已知的省级归属地。双栈、切换网络或定位偏差都可能产生多 IP，仅供核查。</small>
+        <details class="mt-1 text-muted"><summary style="cursor:pointer">评分规则（满分 100 分）</summary>
+            <div data-rules></div>
+        </details>
         <div aria-live="polite" class="mt-2"></div>
         <section></section>
         <div class="my-2"><button class="ant-btn mr-2" data-back>上一批</button><button class="ant-btn" data-more>下一批</button></div>`;
@@ -476,6 +481,16 @@ function mountOnlineIps(container, url) {
         return item;
     }
     function render(data) {
+        if (data.rules) {
+            const r = data.rules;
+            fields.min_score.disabled = !r.enabled;
+            if (!r.enabled) fields.min_score.value = 0;
+            const tiers = key => [1, 2, 3].map(i => r[key + i] + " 个 +" + r[key + "_points" + i] + " 分").join("，");
+            panel.querySelector("[data-rules]").textContent = r.enabled ?
+                "同时在线 " + tiers("live") + "。今日已入库 " + tiers("today") +
+                "。跨城市 +" + r.city + " 分，跨省 +" + r.province + " 分，跨国家或地区 +" + r.country + " 分。每组只取最高分，总分上限 100 分。" +
+                "中风险从 " + r.medium + " 分起，高风险从 " + r.high + " 分起。评分不会自动限制账户。" : "账户异常评分已关闭，在线检测仍正常运行。";
+        }
         const time = ts => new Date(ts * 1000).toLocaleTimeString("zh-CN", {timeZone: data.timezone, hour12: false});
         status.textContent = time(data.timestamp) + " · " + data.timezone + " · 本批检查 " + data.scanned +
             " 个账户，匹配 " + data.records.length + " 个" + (data.next != null ? "，可继续检查下一批" : "");
@@ -485,6 +500,10 @@ function mountOnlineIps(container, url) {
             const title = add(card, "summary", "#" + row.id + " " + row.email + " · " + Object.keys(row.live).length + " 个 IP");
             title.style.cursor = "pointer";
             for (const flag of row.flags) add(title, "span", window.connectionIpFlags[flag], "badge badge-light ml-1");
+            if (row.risk) {
+                add(title, "span", row.risk.score + " 分 · " + row.risk.level, "badge badge-light ml-1");
+                add(card, "div", window.describeIpScore(row.risk), "text-muted my-2");
+            }
             for (const [ip, reports] of Object.entries(row.live)) {
                 const info = data.ip_info[ip] || {};
                 const line = add(card, "div", "", "mt-2");
@@ -514,7 +533,7 @@ function mountOnlineIps(container, url) {
             const response = await fetch(url, {
                 method: "POST", signal: controller.signal, cache: "no-store",
                 headers: {Accept: "application/json", "Content-Type": "application/json", Authorization: localStorage.getItem("authorization") || ""},
-                body: JSON.stringify({mode: fields.mode.value, minimum: fields.minimum.value, after: pages[pages.length - 1]})
+                body: JSON.stringify({mode: fields.mode.value, minimum: fields.minimum.value, min_score: fields.min_score.value, after: pages[pages.length - 1]})
             });
             const payload = await response.json();
             if (controller.signal.aborted) return;
@@ -526,7 +545,11 @@ function mountOnlineIps(container, url) {
         }
     }
     form.onsubmit = event => { event.preventDefault(); load([0]); };
-    fields.mode.onchange = fields.minimum.onchange = () => load([0]);
+    panel.querySelector("[data-editor]").onclick = () => window.editIpRiskRules(() => {
+        fields.min_score.value = 0;
+        load([0]);
+    });
+    fields.mode.onchange = fields.min_score.onchange = fields.minimum.onchange = () => load([0]);
     back.onclick = () => load(cursors.slice(0, -1));
     more.onclick = () => load(cursors.concat(next));
     panel.ontoggle = () => {
@@ -538,3 +561,124 @@ function mountOnlineIps(container, url) {
         if (request) request.abort();
     };
 }
+
+window.describeIpScore = risk => {
+    const today = risk.today == null ? "历史记录不可用，仅统计在线情况" : "今日已入库 " + risk.today + " 个 IPv4";
+    const reasons = risk.reasons.map(item => item.label + " +" + item.points + " 分");
+    return ["当前在线 " + risk.online + " 个 IPv4", today, ...reasons].join(" · ");
+};
+
+window.editIpRiskRules = async onSaved => {
+    const base = (window.settings.host || location.origin).replace(/\/$/, "") + "/api/v1/" +
+        window.settings.secure_path.replace(/^\/+|\/+$/g, "") + "/config/";
+    const dialog = document.createElement("dialog");
+    dialog.className = "border-0 rounded shadow p-3";
+    dialog.style.cssText = "width:570px;max-width:calc(100vw - 24px);max-height:90vh;color:inherit";
+    dialog.setAttribute("aria-label", "账户风险规则");
+    dialog.innerHTML = `
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <strong>账户风险规则</strong><button type="button" class="ant-btn" data-close>关闭</button>
+        </div>
+        <form style="display:none">
+            <label><input name="enabled" type="checkbox"> 启用账户异常评分</label>
+            <div data-inputs></div>
+            <small class="text-muted">评分仅统计 IPv4，地区评分合并今日已入库和当前在线的 IPv4 地址。每组取最高分，0 分表示该项不加分。总分上限 100 分。修改仅影响后续评分，不会自动封禁账户。</small>
+            <div class="mt-3 d-flex flex-wrap" style="gap:8px">
+                <button type="submit" class="ant-btn ant-btn-primary">保存规则</button>
+                <button type="button" class="ant-btn" data-default>恢复默认值</button>
+            </div>
+        </form>
+        <div role="status" class="mt-2">正在读取…</div>`;
+    const form = dialog.querySelector("form"), fields = form.elements;
+    const status = dialog.querySelector("[role=status]"), close = dialog.querySelector("[data-close]");
+    const abort = new AbortController();
+    const dismiss = () => dialog.close();
+    dialog.onclose = () => {
+        abort.abort();
+        window.removeEventListener("hashchange", dismiss);
+        dialog.remove();
+    };
+    close.onclick = dismiss;
+    dialog.oncancel = event => { if (close.disabled) event.preventDefault(); };
+    window.addEventListener("hashchange", dismiss);
+    document.body.appendChild(dialog);
+    dialog.showModal();
+    async function request(path, body) {
+        const response = await fetch(base + path, {
+            method: body ? "POST" : "GET", signal: abort.signal, cache: "no-store",
+            headers: {Accept: "application/json", "Content-Type": "application/json", Authorization: localStorage.getItem("authorization") || ""},
+            body: body ? JSON.stringify(body) : undefined
+        });
+        const result = await response.json();
+        if (!response.ok || !result.data) throw new Error(result.message || "配置请求失败，请重试");
+        return result.data;
+    }
+    function input(key, label, min, max) {
+        return `<label class="col-6">${label}<input class="form-control" name="${key}" type="number" min="${min}" max="${max}" required></label>`;
+    }
+    function pair(left, right) {
+        return '<div class="form-row">' + left + right + '</div>';
+    }
+    const groups = [["live", "同时在线 IPv4"], ["today", "今日已入库 IPv4"]];
+    let markup = "";
+    for (const [key, title] of groups) {
+        markup += '<strong class="d-block my-2">' + title + '</strong>';
+        for (let i = 1; i <= 3; i++) {
+            markup += pair(input(key + i, "第 " + i + " 档起始数", 1, 10000), input(key + "_points" + i, "加分", 0, 100));
+        }
+    }
+    form.querySelector("[data-inputs]").innerHTML = markup +
+        pair(input("city", "跨城市加分", 0, 100), "") +
+        pair(input("province", "跨省加分", 0, 100), input("country", "跨国家 / 地区加分", 0, 100)) +
+        pair(input("medium", "中风险起分", 1, 99), input("high", "高风险起分", 2, 100));
+    function fill(rules) {
+        for (const [key, value] of Object.entries(rules)) {
+            if (key === "enabled") fields.enabled.checked = !!value;
+            else fields[key].value = value;
+        }
+    }
+    try {
+        const {rules, defaults} = (await request("fetch?key=ip_risk")).ip_risk;
+        fill(rules);
+        form.style.display = "";
+        status.textContent = "";
+        form.querySelector("[data-default]").onclick = () => {
+            fill(defaults);
+            status.textContent = "已填入默认值，保存后生效。";
+        };
+    } catch (error) {
+        status.textContent = error.message;
+        return;
+    }
+    form.onsubmit = async event => {
+        event.preventDefault();
+        if (close.disabled) return;
+        const values = {enabled: Number(fields.enabled.checked)};
+        for (const [key, value] of new FormData(form)) if (key !== "enabled") values[key] = Number(value);
+        for (const [key, title] of groups) {
+            for (let i = 1; i < 3; i++) {
+                if (values[key + i] >= values[key + (i + 1)] || values[key + "_points" + i] > values[key + "_points" + (i + 1)]) {
+                    status.textContent = title + " 各档数量须递增，分值不能逐档降低。";
+                    return;
+                }
+            }
+        }
+        if (values.medium >= values.high) {
+            status.textContent = "高风险起分须大于中风险起分。";
+            return;
+        }
+        close.disabled = true;
+        for (const field of fields) field.disabled = true;
+        status.textContent = "正在保存…";
+        try {
+            await request("save", {ip_risk_rules: values});
+            if (onSaved) onSaved();
+            dialog.close();
+        } catch (error) {
+            status.textContent = error.message;
+        } finally {
+            close.disabled = false;
+            for (const field of fields) field.disabled = false;
+        }
+    };
+};

@@ -8,6 +8,7 @@ use App\Jobs\SendEmailJob;
 use App\Models\User;
 use App\Services\NodeAccessService;
 use App\Services\UserIpBuffer;
+use App\Services\AccountIpScore;
 use App\Services\TelegramService;
 use App\Services\SubscribeAccessService;
 use App\Utils\Dict;
@@ -73,6 +74,7 @@ class ConfigController extends Controller
     {
         $key = $request->input('key');
         $data = [
+            'ip_risk' => ['rules' => AccountIpScore::rules(), 'defaults' => AccountIpScore::DEFAULTS],
             'ticket' => [
                 'ticket_status' => config('v2board.ticket_status', 0)
             ],
@@ -238,6 +240,13 @@ class ConfigController extends Controller
     public function save(ConfigSave $request)
     {
         $data = $request->validated();
+        if (isset($data['ip_risk_rules'])) {
+            try {
+                $data['ip_risk_rules'] = AccountIpScore::normalize($data['ip_risk_rules']);
+            } catch (\InvalidArgumentException $error) {
+                abort(422, $error->getMessage());
+            }
+        }
         $config = config('v2board');
         $key = 'subscribe_manual_exempt_user_ids';
         if (array_key_exists($key, $data)) {

@@ -60,12 +60,16 @@ LUA;
 
     public static function flags(array $live, array $info): array
     {
-        $countries = $provinces = [];
+        $countries = $provinces = $cities = [];
         foreach ($live as $ip => $_) {
             $country = $info[$ip]['country'] ?? null;
             $province = $info[$ip]['province'] ?? null;
             if (!$country || in_array($country, ['未知', '保留地址', 'Reserved'], true)) continue;
             $countries[$country] = true;
+            $city = trim($info[$ip]['city'] ?? '');
+            if ($city && !in_array($city, ['未知', '保留地址', 'Reserved', 'Unknown'], true)) {
+                $cities[$city] = true;
+            }
             if ($province && $province !== '未知') $provinces[$country][$province] = true;
         }
         $flags = [];
@@ -77,6 +81,7 @@ LUA;
                 break;
             }
         }
+        if (count($cities) > 1) $flags[] = 'city';
         return $flags;
     }
 }

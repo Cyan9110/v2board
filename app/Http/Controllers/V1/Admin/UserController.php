@@ -14,6 +14,7 @@ use App\Models\Order;
 use App\Models\Plan;
 use App\Models\TicketMessage;
 use App\Models\User;
+use App\Services\AccountIpScore;
 use App\Services\AuthService;
 use App\Services\ConnectionIpInfo;
 use App\Services\UserIpBuffer;
@@ -68,7 +69,8 @@ class UserController extends Controller
     {
         $input = $request->validate([
             'after' => 'integer|min:0',
-            'mode' => 'in:all,multiple,province,country',
+            'min_score' => 'integer|between:0,100',
+            'mode' => 'in:all,multiple,city,province,country',
             'minimum' => 'integer|between:1,10000',
         ]);
         $now = time();
@@ -76,6 +78,9 @@ class UserController extends Controller
         $minimum = (int)($input['minimum'] ?? 1);
         $ids = LiveConnectionIps::candidates($now, (int)($input['after'] ?? 0));
         $records = $nodes = $info = [];
+        $rules = AccountIpScore::rules();
+        $history = $rules['enabled'] && \Illuminate\Support\Facades\Schema::hasTable('v2_user_ip_log');
+        $today = date('Y-m-d', $now);
         $next = null;
         $scanned = 0;
         foreach (array_chunk(array_slice($ids, 0, 500), 100) as $batch) {
@@ -89,6 +94,7 @@ class UserController extends Controller
                 $addresses += $live;
             }
             $details = $lookup->lookup(array_keys($addresses));
+            $risks = $this->userRisks($candidates, $today, $rules, $history, $details);
             $emails = DB::table('v2_user')->whereIn('id', array_keys($candidates))->pluck('email', 'id');
             foreach ($batch as $id) {
                 $scanned++;
@@ -97,7 +103,9 @@ class UserController extends Controller
                 $live = $candidates[$id];
                 $flags = LiveConnectionIps::flags($live, $details);
                 if ($mode !== 'all' && !in_array($mode, $flags, true)) continue;
-                $records[] = ['id' => $id, 'email' => $emails[$id], 'live' => $live, 'flags' => $flags];
+                $risk = $risks[$id] ?? null;
+                if ($risk && $risk['score'] < ($input['min_score'] ?? 0)) continue;
+                $records[] = ['id' => $id, 'email' => $emails[$id], 'live' => $live, 'flags' => $flags, 'risk' => $risk];
                 $info += array_intersect_key($details, $live);
                 foreach ($live as $reports) $nodes += $reports;
                 if (count($records) >= 20) break 2;
@@ -106,7 +114,7 @@ class UserController extends Controller
         return response()->json(['data' => [
             'records' => $records, 'next' => $next, 'scanned' => $scanned, 'ip_info' => $info,
             'nodes' => $this->liveNodeLabels([$nodes]), 'timezone' => config('app.timezone'),
-            'timestamp' => $now, 'window' => LiveConnectionIps::WINDOW,
+            'timestamp' => $now, 'window' => LiveConnectionIps::WINDOW, 'rules' => $rules,
         ]])->header('Cache-Control', 'private, no-store');
     }
 
@@ -178,8 +186,11 @@ class UserController extends Controller
         $showLive = (int)$data['days'] === 0 || !$result['counts'];
         $addresses = $showLive ? array_keys($live) : collect($result['records'])->pluck('ip')->all();
         $result['live_nodes'] = $showLive ? $this->liveNodeLabels($live) : [];
-        $result['ip_info'] = app(ConnectionIpInfo::class)->lookup($addresses);
-        if ($showLive) $result['live_flags'] = LiveConnectionIps::flags($live, $result['ip_info']);
+        $info = app(ConnectionIpInfo::class)->lookup(array_merge($addresses, array_keys($live)));
+        $result['ip_info'] = array_intersect_key($info, array_flip($addresses));
+        $result['live_flags'] = LiveConnectionIps::flags($live, $info);
+        $result['risk'] = $this->userRisks([$uid => $live], $now->toDateString(), AccountIpScore::rules(),
+            $result['counts'] !== null, $info)[$uid] ?? null;
         return response()->json(['data' => $result])->header('Cache-Control', 'private, no-store');
     }
 
@@ -232,6 +243,75 @@ class UserController extends Controller
         ]])->header('Cache-Control', 'private, no-store');
     }
 
+    private function userRisks(array $live, string $date, array $rules, bool $history, array $info = []): array
+    {
+        if (!$live || !$rules['enabled']) return [];
+        // Keep both families in the connection views. Only score IPv4 addresses.
+        foreach ($live as $id => $ips) {
+            $live[$id] = array_filter($ips, static function ($ip) {
+                return filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false;
+            }, ARRAY_FILTER_USE_KEY);
+        }
+        $daily = $addresses = $risks = [];
+        if ($history) {
+            $rows = DB::table('v2_user_ip_log')->where('record_date', $date)->where('ip', 'not like', '%:%')
+                ->whereIn('user_id', array_keys($live))->distinct()->get(['user_id', 'ip']);
+            foreach ($rows as $row) $daily[$row->user_id][$row->ip] = true;
+        }
+        // A past address can establish a region change, never a concurrent connection.
+        foreach ($live as $id => $ips) {
+            $combined = $ips + ($daily[$id] ?? []);
+            if (count($combined) > 1) $addresses += $combined;
+        }
+        $missing = array_keys(array_diff_key($addresses, $info));
+        foreach (array_chunk($missing, 500) as $chunk) {
+            $info += app(ConnectionIpInfo::class)->lookup($chunk);
+        }
+        foreach ($live as $id => $ips) {
+            $saved = $daily[$id] ?? [];
+            $flags = LiveConnectionIps::flags($ips + $saved, $info);
+            $risks[$id] = AccountIpScore::evaluate(count($ips), $flags, $history ? count($saved) : null, $rules);
+        }
+        return $risks;
+    }
+
+    private function orderByRisk($users, string $direction, int $now, array $rules, bool $history): void
+    {
+        $date = date('Y-m-d', $now);
+        $groups = [];
+        $online = array_fill_keys(LiveConnectionIps::candidates($now, 0), true);
+        $ids = $online;
+        if ($history) {
+            // Offline users need at least two addresses for a region change, or the first daily tier.
+            $eligible = DB::table('v2_user_ip_log')->where('record_date', $date)->where('ip', 'not like', '%:%')->groupBy('user_id')
+                ->havingRaw('COUNT(DISTINCT ip) >= ?', [min(2, $rules['today1'])])->pluck('user_id');
+            foreach ($eligible as $id) $ids[(int)$id] = true;
+        }
+        foreach (array_chunk(array_keys($ids), 250) as $batch) {
+            $keys = [];
+            foreach ($batch as $id) {
+                if (isset($online[$id])) $keys[] = 'ALIVE_IP_USER_' . $id;
+            }
+            $snapshots = $keys ? Cache::many($keys) : [];
+            $live = [];
+            foreach ($batch as $id) {
+                $live[$id] = LiveConnectionIps::recent($snapshots['ALIVE_IP_USER_' . $id] ?? [], $now);
+            }
+            foreach ($this->userRisks($live, $date, $rules, $history) as $id => $risk) {
+                if ($risk['score']) $groups[$risk['score']][] = (int)$id;
+            }
+        }
+        $sql = '0';
+        if ($groups) {
+            $sql = 'CASE';
+            foreach ($groups as $points => $ids) {
+                $sql .= ' WHEN v2_user.id IN (' . implode(',', $ids) . ') THEN ' . (int)$points;
+            }
+            $sql .= ' ELSE 0 END';
+        }
+        $users->selectRaw("$sql AS risk_score")->orderBy('risk_score', $direction);
+    }
+
     public function fetch(UserFetch $request)
     {
         $current = $request->input('current') ? $request->input('current') : 1;
@@ -256,7 +336,12 @@ class UserController extends Controller
                     ->select('v2_user.*', DB::raw('(u+d) as total_used'), DB::raw('COALESCE(ip_counts.ip_total, 0) AS connection_ip_count'));
             }
         }
-        if ($sort === 'connection_ips') {
+        $rules = AccountIpScore::rules();
+        $now = $today->timestamp;
+        if ($sort === 'risk_score') {
+            if ($rules['enabled']) $this->orderByRisk($userModel, $sortType, $now, $rules, isset($counts));
+            $userModel->orderByDesc('v2_user.id');
+        } elseif ($sort === 'connection_ips') {
             if (isset($counts)) $userModel->orderBy('connection_ip_count', $sortType);
             $userModel->orderByDesc('v2_user.id');
         } else {
@@ -268,10 +353,17 @@ class UserController extends Controller
             $pageCounts = $counts->whereIn('user_id', $res->modelKeys())->groupBy('user_id')
                 ->selectRaw('user_id, COUNT(DISTINCT ip) AS ip_total')->pluck('ip_total', 'user_id');
         }
-        $now = time();
         $keys = [];
         foreach ($res as $user) $keys[] = 'ALIVE_IP_USER_' . $user->id;
         $snapshots = $keys ? Cache::many($keys) : [];
+        $risks = [];
+        if ($rules['enabled'] && $res->isNotEmpty() && $sort !== 'risk_score') {
+            $live = [];
+            foreach ($res as $user) {
+                $live[$user->id] = LiveConnectionIps::recent($snapshots['ALIVE_IP_USER_' . $user->id] ?? [], $now);
+            }
+            $risks = $this->userRisks($live, $today->toDateString(), $rules, isset($counts));
+        }
         $plan = Plan::get();
         for ($i = 0; $i < count($res); $i++) {
             for ($k = 0; $k < count($plan); $k++) {
@@ -286,6 +378,9 @@ class UserController extends Controller
             $res[$i]['connection_ip_count'] = isset($counts)
                 ? (int)($res[$i]['connection_ip_count'] ?? $pageCounts[$res[$i]['id']] ?? 0) : null;
             $res[$i]['connection_ip_days'] = $days;
+            $score = $rules['enabled'] ? (int)($res[$i]['risk_score'] ?? $risks[$res[$i]['id']]['score'] ?? 0) : null;
+            $res[$i]['risk_score'] = $score;
+            $res[$i]['risk_level'] = $score === null ? null : AccountIpScore::level($score, $rules);
             $res[$i]['connection_ips'] = LiveConnectionIps::recent($ips_array, $now);
             if ($ips_array) {
                 $countalive = $ips_array['alive_ip'];
