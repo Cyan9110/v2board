@@ -17,6 +17,7 @@ use App\Models\User;
 use App\Services\AuthService;
 use App\Services\ConnectionIpInfo;
 use App\Services\UserIpBuffer;
+use App\Services\LiveConnectionIps;
 use App\Utils\Helper;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -63,22 +64,77 @@ class UserController extends Controller
         }
     }
 
-    private function recentConnectionIps(array $snapshot, int $now): array
+    public function onlineIps(Request $request, ConnectionIpInfo $lookup)
     {
-        $connections = [];
-        foreach ($snapshot as $node => $report) {
-            if (!is_array($report) || !is_array($report['aliveips'] ?? null)) continue;
-            $timestamp = (int)($report['lastupdateAt'] ?? 0);
-            if ($timestamp < $now - 100) continue;
-            foreach ($report['aliveips'] as $entry) {
-                if (!is_string($entry)) continue;
-                $ip = explode('_', $entry, 2)[0];
-                if (!filter_var($ip, FILTER_VALIDATE_IP)) continue;
-                $address = inet_ntop(inet_pton($ip));
-                $connections[$address][$node] = $timestamp;
+        $input = $request->validate([
+            'after' => 'integer|min:0',
+            'mode' => 'in:all,multiple,province,country',
+            'minimum' => 'integer|between:1,10000',
+        ]);
+        $now = time();
+        $mode = $input['mode'] ?? 'multiple';
+        $minimum = (int)($input['minimum'] ?? 1);
+        $ids = LiveConnectionIps::candidates($now, (int)($input['after'] ?? 0));
+        $records = $nodes = $info = [];
+        $next = null;
+        $scanned = 0;
+        foreach (array_chunk(array_slice($ids, 0, 500), 100) as $batch) {
+            $keys = array_map(static function ($id) { return 'ALIVE_IP_USER_' . $id; }, $batch);
+            $snapshots = Cache::many($keys);
+            $candidates = $addresses = [];
+            foreach ($batch as $id) {
+                $live = LiveConnectionIps::recent($snapshots['ALIVE_IP_USER_' . $id] ?? [], $now);
+                if (count($live) < max($minimum, $mode === 'all' ? 1 : 2)) continue;
+                $candidates[$id] = $live;
+                $addresses += $live;
+            }
+            $details = $lookup->lookup(array_keys($addresses));
+            $emails = DB::table('v2_user')->whereIn('id', array_keys($candidates))->pluck('email', 'id');
+            foreach ($batch as $id) {
+                $scanned++;
+                $next = $scanned < count($ids) ? $id : null;
+                if (!isset($emails[$id])) continue;
+                $live = $candidates[$id];
+                $flags = LiveConnectionIps::flags($live, $details);
+                if ($mode !== 'all' && !in_array($mode, $flags, true)) continue;
+                $records[] = ['id' => $id, 'email' => $emails[$id], 'live' => $live, 'flags' => $flags];
+                $info += array_intersect_key($details, $live);
+                foreach ($live as $reports) $nodes += $reports;
+                if (count($records) >= 20) break 2;
             }
         }
-        return $connections;
+        return response()->json(['data' => [
+            'records' => $records, 'next' => $next, 'scanned' => $scanned, 'ip_info' => $info,
+            'nodes' => $this->liveNodeLabels([$nodes]), 'timezone' => config('app.timezone'),
+            'timestamp' => $now, 'window' => LiveConnectionIps::WINDOW,
+        ]])->header('Cache-Control', 'private, no-store');
+    }
+
+    private const IP_NODE_TYPES = ['v2node', 'vmess', 'vless', 'trojan', 'anytls', 'tuic', 'hysteria', 'shadowsocks'];
+
+    private function ipNodeLabels(array $groups): array
+    {
+        $labels = [];
+        foreach ($groups as $type => $ids) {
+            if (!in_array($type, self::IP_NODE_TYPES, true)) continue;
+            $names = DB::table('v2_server_' . $type)->whereIn('id', array_values($ids))->pluck('name', 'id');
+            foreach ($ids as $key => $id) {
+                $labels[$key] = ($type === 'v2node' ? 'V2Node' : $type) . " #{$id} " . ($names[$id] ?? '（已删除）');
+            }
+        }
+        return $labels;
+    }
+
+    private function liveNodeLabels(array $live): array
+    {
+        $groups = [];
+        $pattern = '/^(' . implode('|', self::IP_NODE_TYPES) . ')([0-9]+)$/D';
+        foreach ($live as $reports) {
+            foreach ($reports as $key => $time) {
+                if (preg_match($pattern, $key, $match)) $groups[$match[1]][$key] = (int)$match[2];
+            }
+        }
+        return $this->ipNodeLabels($groups);
     }
 
     public function ipStats(Request $request)
@@ -91,7 +147,7 @@ class UserController extends Controller
         $uid = (int)$data['id'];
         if (!User::whereKey($uid)->exists()) abort(404, '用户不存在');
         $now = now();
-        $live = $this->recentConnectionIps(Cache::get('ALIVE_IP_USER_' . $uid) ?? [], $now->timestamp);
+        $live = LiveConnectionIps::recent(Cache::get('ALIVE_IP_USER_' . $uid) ?? [], $now->timestamp);
         $retention = UserIpBuffer::retentionDays();
         $result = ['retention_days' => $retention, 'live' => $live, 'counts' => null, 'records' => [], 'page_size' => 10];
         if (\Illuminate\Support\Facades\Schema::hasTable('v2_user_ip_log')) {
@@ -119,8 +175,11 @@ class UserController extends Controller
                     ->forPage((int)$data['page'], $result['page_size'])->get();
             }
         }
-        $addresses = (int)$data['days'] === 0 ? array_keys($live) : collect($result['records'])->pluck('ip')->all();
+        $showLive = (int)$data['days'] === 0 || !$result['counts'];
+        $addresses = $showLive ? array_keys($live) : collect($result['records'])->pluck('ip')->all();
+        $result['live_nodes'] = $showLive ? $this->liveNodeLabels($live) : [];
         $result['ip_info'] = app(ConnectionIpInfo::class)->lookup($addresses);
+        if ($showLive) $result['live_flags'] = LiveConnectionIps::flags($live, $result['ip_info']);
         return response()->json(['data' => $result])->header('Cache-Control', 'private, no-store');
     }
 
@@ -131,28 +190,32 @@ class UserController extends Controller
             'ip' => 'required|ip',
             'days' => 'required|integer|between:1,365',
             'page' => 'required|integer|min:1|max:1000000',
+            'start' => 'required_with:end|date_format:Y-m-d',
+            'end' => 'required_with:start|date_format:Y-m-d',
             'date' => 'nullable|date_format:Y-m-d',
             'node' => 'nullable|regex:/^[a-z0-9]{1,24}:[0-9]+$/D',
         ]);
         if (!User::whereKey($data['id'])->exists()) abort(404, '用户不存在');
         $today = now();
         $start = $today->copy()->subDays(min((int)$data['days'], UserIpBuffer::retentionDays()) - 1)->toDateString();
+        $end = $data['end'] ?? $today->toDateString();
+        if (isset($data['start'])) {
+            if ($data['start'] < $start || $end > $today->toDateString() || $data['start'] > $end) {
+                abort(422, '请选择有效的历史日期范围');
+            }
+            $start = $data['start'];
+        }
         $query = DB::table('v2_user_ip_log')->where('user_id', $data['id'])
             ->where('ip', inet_ntop(inet_pton($data['ip'])))
-            ->whereBetween('record_date', [$start, $today->toDateString()]);
+            ->whereBetween('record_date', [$start, $end]);
 
-        // Resolve current names in one query per node type, including deleted nodes by ID.
-        $groups = (clone $query)->distinct()->orderBy('node_type')->orderBy('node_id')
-            ->get(['node_type', 'node_id'])->groupBy('node_type');
-        $nodes = [];
-        foreach ($groups as $type => $items) {
-            if (!in_array($type, ['v2node', 'vmess', 'vless', 'trojan', 'anytls', 'tuic', 'hysteria', 'shadowsocks'], true)) continue;
-            $names = DB::table('v2_server_' . $type)->whereIn('id', $items->pluck('node_id'))->pluck('name', 'id');
-            foreach ($items as $item) {
-                $id = $item->node_id;
-                $nodes[$type . ':' . $id] = ($type === 'v2node' ? 'V2Node' : $type) . " #{$id} " . ($names[$id] ?? '（已删除）');
-            }
+        $items = (clone $query)->distinct()->orderBy('node_type')->orderBy('node_id')
+            ->get(['node_type', 'node_id']);
+        $groups = [];
+        foreach ($items as $item) {
+            $groups[$item->node_type][$item->node_type . ':' . $item->node_id] = $item->node_id;
         }
+        $nodes = $this->ipNodeLabels($groups);
         if (!empty($data['node'])) {
             [$type, $id] = explode(':', $data['node']);
             $query->where('node_type', $type)->where('node_id', $id);
@@ -165,7 +228,7 @@ class UserController extends Controller
             ->get(['record_date', 'node_type', 'node_id', 'first_seen_at', 'last_seen_at', 'report_count']);
         return response()->json(['data' => [
             'nodes' => $nodes, 'records' => $records, 'total' => $total, 'page' => $page, 'pages' => $pages,
-            'start' => $start, 'end' => $today->toDateString(), 'timezone' => config('app.timezone'),
+            'start' => $start, 'end' => $end, 'timezone' => config('app.timezone'),
         ]])->header('Cache-Control', 'private, no-store');
     }
 
@@ -178,16 +241,37 @@ class UserController extends Controller
         $userModel = User::select(
             DB::raw('*'),
             DB::raw('(u+d) as total_used')
-        )
-            ->orderBy($sort, $sortType);
+        );
         $this->filter($request, $userModel);
         $total = $userModel->count();
-        $res = $userModel->forPage($current, $pageSize)
-            ->get();
+        $today = now();
+        $days = min(30, UserIpBuffer::retentionDays());
+        if (\Illuminate\Support\Facades\Schema::hasTable('v2_user_ip_log')) {
+            $counts = DB::table('v2_user_ip_log')
+                ->whereBetween('record_date', [$today->copy()->subDays($days - 1)->toDateString(), $today->toDateString()]);
+            if ($sort === 'connection_ips') {
+                // Aggregate before pagination and retain users with no history.
+                $counts->selectRaw('user_id AS ip_uid, COUNT(DISTINCT ip) AS ip_total')->groupBy('user_id');
+                $userModel->leftJoinSub($counts, 'ip_counts', 'ip_counts.ip_uid', '=', 'v2_user.id')
+                    ->select('v2_user.*', DB::raw('(u+d) as total_used'), DB::raw('COALESCE(ip_counts.ip_total, 0) AS connection_ip_count'));
+            }
+        }
+        if ($sort === 'connection_ips') {
+            if (isset($counts)) $userModel->orderBy('connection_ip_count', $sortType);
+            $userModel->orderByDesc('v2_user.id');
+        } else {
+            $userModel->orderBy($sort, $sortType);
+        }
+        $res = $userModel->forPage($current, $pageSize)->get();
+        $pageCounts = [];
+        if (isset($counts) && $sort !== 'connection_ips' && $res->isNotEmpty()) {
+            $pageCounts = $counts->whereIn('user_id', $res->modelKeys())->groupBy('user_id')
+                ->selectRaw('user_id, COUNT(DISTINCT ip) AS ip_total')->pluck('ip_total', 'user_id');
+        }
+        $now = time();
         $keys = [];
         foreach ($res as $user) $keys[] = 'ALIVE_IP_USER_' . $user->id;
         $snapshots = $keys ? Cache::many($keys) : [];
-        $now = time();
         $plan = Plan::get();
         for ($i = 0; $i < count($res); $i++) {
             for ($k = 0; $k < count($plan); $k++) {
@@ -199,7 +283,10 @@ class UserController extends Controller
             $countalive = 0;
             $ips = [];
             $ips_array = $snapshots['ALIVE_IP_USER_' . $res[$i]['id']] ?? [];
-            $res[$i]['connection_ips'] = $this->recentConnectionIps($ips_array, $now);
+            $res[$i]['connection_ip_count'] = isset($counts)
+                ? (int)($res[$i]['connection_ip_count'] ?? $pageCounts[$res[$i]['id']] ?? 0) : null;
+            $res[$i]['connection_ip_days'] = $days;
+            $res[$i]['connection_ips'] = LiveConnectionIps::recent($ips_array, $now);
             if ($ips_array) {
                 $countalive = $ips_array['alive_ip'];
                 foreach($ips_array as $nodetypeid => $data) {

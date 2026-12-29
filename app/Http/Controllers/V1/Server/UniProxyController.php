@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Services\ServerService;
 use App\Services\UserService;
 use App\Services\UserIpBuffer;
+use App\Services\LiveConnectionIps;
 use App\Utils\CacheKey;
 use App\Utils\Helper;
 use Illuminate\Http\Request;
@@ -204,6 +205,12 @@ class UniProxyController extends Controller
         // 批量更新缓存
         foreach ($updates as $key => $value) {
             Cache::put($key, $value, 120);
+        }
+
+        try {
+            LiveConnectionIps::index(array_keys($keyMap), $updateAt);
+        } catch (\Throwable $error) {
+            logger()->warning('在线 IP 索引更新失败', ['error' => get_class($error)]);
         }
 
         try {

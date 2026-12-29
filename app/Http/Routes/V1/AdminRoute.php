@@ -121,6 +121,10 @@ class AdminRoute
             $router->post('/order/detail', 'V1\\Admin\\OrderController@detail');
             // User
             $router->get ('/user/fetch', 'V1\\Admin\\UserController@fetch');
+            $router->post('/connectionIp/fetch', 'V1\\Admin\\ConnectionIpController@fetch');
+            $router->post('/connectionIp/accounts', 'V1\\Admin\\ConnectionIpController@accounts');
+            $router->post('/connectionIp/online', 'V1\\Admin\\UserController@onlineIps');
+            $router->post('/connectionIp/statistics', 'V1\\Admin\\ConnectionIpController@statistics');
             $router->get('/user/ipStats', 'V1\\Admin\\UserController@ipStats');
             $router->post('/user/ipHistory', 'V1\\Admin\\UserController@ipHistory');
             $router->post('/user/update', 'V1\\Admin\\UserController@update');

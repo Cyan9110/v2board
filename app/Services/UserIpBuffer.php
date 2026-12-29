@@ -110,6 +110,12 @@ LUA;
                 foreach (array_chunk($rows, self::BATCH_SIZE) as $chunk) {
                     $this->persist($chunk);
                     $total += count($chunk);
+                    // Cache failures must never delay acknowledgement of persisted history.
+                    try {
+                        app(ConnectionIpInfo::class)->enqueue(array_column($chunk, 4));
+                    } catch (\Throwable $error) {
+                        report($error);
+                    }
                 }
             } while ((string)$cursor !== '0');
             if (!Redis::eval(self::ACK, 1, self::PENDING, $batch)) {

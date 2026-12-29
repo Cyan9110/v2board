@@ -21167,6 +21167,13 @@
                             className: "nav-main-link-icon si si-users"
                         })
                     }, {
+                        title: "连接 IP 管理",
+                        type: "item",
+                        href: "/connection-ip",
+                        icon: o.a.createElement("i", {
+                            className: "nav-main-link-icon si si-globe"
+                        })
+                    }, {
                         title: "订阅风控",
                         type: "item",
                         href: "/risk",
@@ -70854,7 +70861,7 @@
             const el = g.a.createElement;
             if (info === undefined || info === null) return el("small", {className: "d-block text-muted"}, "归属地数据暂不可用");
             return el("div", {className: "text-muted", style: {overflowWrap: "anywhere"}},
-                [info.country || "归属地未知", info.operator || "运营商未知", info.asn].filter(Boolean).join(" · "));
+                [[info.country, info.province, info.city].filter(Boolean).join(" ") || "归属地未知", info.operator || "运营商未知", info.asn].filter(Boolean).join(" · "));
         }
         class UserIpHistory extends g.a.Component {
             constructor(props) {
@@ -70880,6 +70887,7 @@
                 const clock = value => new Date(value * 1000).toLocaleTimeString("zh-CN", {hour12: false, timeZone: data.timezone});
                 return el("div", {style: {whiteSpace: "normal", overflowWrap: "anywhere"}},
                     btn("← 返回统计", this.props.back),
+                    btn("关联账户", () => window.openV2BoardIpAccounts(this.props.ip, {days: this.props.days})),
                     el("div", {className: "mt-2 mb-2"}, el("strong", null, this.props.ip), " · 近 " + this.props.days + " 天"),
                     renderIpLocation(this.props.info),
                     el("small", {className: "text-muted"}, "归属地及运营商按当前 IP 数据库显示。"),
@@ -70913,15 +70921,16 @@
         class UserIpStats extends g.a.Component {
             constructor(props) {
                 super(props);
-                this.state = {days: 0, page: 1, loading: true, data: null, error: false};
+                this.state = {days: 30, page: 1, loading: true, data: null, error: false};
             }
-            componentDidMount() { this.load(0, 1); }
+            componentDidMount() { this.load(30, 1); }
             componentWillUnmount() { this.closed = true; }
             async load(days, page) {
                 this.setState({days, page, loading: true, error: false});
                 try {
                     const data = await this.props.dispatch({type: "user/ipStats", params: {id: this.props.id, days, page}});
-                    if (!this.closed) this.setState({loading: false, data, error: !data});
+                    if (!this.closed) this.setState({loading: false, data, error: !data,
+                        days: data && !data.counts ? 0 : Math.min(days, (data && data.retention_days) || 30)});
                 } catch (error) {
                     if (!this.closed) this.setState({loading: false, error: true});
                 }
@@ -70940,9 +70949,11 @@
                     info: (data.ip_info || {})[this.state.detail],
                     back: () => this.setState({detail: null})
                 });
-                const ipLink = ip => data.counts ? el("button", {type: "button", className: "btn btn-link p-0 text-left",
+                const ipLink = ip => !data.counts ? el("strong", null, ip) : el("span", null, el("button", {type: "button", className: "btn btn-link p-0 text-left",
                     style: {whiteSpace: "normal", overflowWrap: "anywhere"}, onClick: () => this.setState({detail: ip})},
-                    ip, el("small", {className: "ml-2"}, "历史详情 ›")) : el("strong", null, ip);
+                    ip, el("small", {className: "ml-2"}, "历史详情 ›")),
+                    el("button", {type: "button", className: "btn btn-link p-0 ml-2",
+                        onClick: () => window.openV2BoardIpAccounts(ip, {days: days || 30})}, el("small", null, "关联账户")));
                 const live = Object.entries(data.live);
                 const counts = {0: live.length, ...data.counts};
                 const total = counts[days] || 0;
@@ -70955,12 +70966,14 @@
                             " · " + (counts[n] ?? "—"), () => this.load(n, 1), n === days || counts[n] === undefined, n === days))),
                     el("small", {className: "d-block mt-2 text-muted"}, !data.counts ? "历史表尚未创建，仅显示最近 100 秒上报的 IP。" :
                         days ? "按自然日跨节点去重，含今天。每 5 分钟入库，次数为节点上报次数。" : "最近 100 秒上报的独立 IP，按节点显示最后上报时间。"),
+                    days === 0 && data.live_flags && data.live_flags.length > 0 &&
+                        el("div", {className: "mt-2 text-warning"}, data.live_flags.map(flag => window.connectionIpFlags[flag]).join(" · ")),
                     el("div", {style: {maxHeight: "40vh", overflowY: "auto"}, key: days + "-" + page},
                         loading ? "正在加载…" : !total ? "暂无记录" : days === 0 ?
                             live.map(([ip, nodes]) => el("div", {key: ip, className: "mt-2"},
                                 ipLink(ip), renderIpLocation((data.ip_info || {})[ip]),
                                 Object.entries(nodes).map(([node, time]) => el("div", {key: node, className: "text-muted"},
-                                    node.replace(/^v2node(\d+)$/, "V2Node #$1"), " · ", date(time))))) :
+                                    (data.live_nodes || {})[node] || node.replace(/^v2node(\d+)$/, "V2Node #$1"), " · ", date(time))))) :
                             data.records.map(row => el("div", {key: row.ip, className: "mt-2"},
                                 ipLink(row.ip), renderIpLocation((data.ip_info || {})[row.ip]),
                                 el("div", null, row.nodes + " 个节点 · 上报 " + row.reports + " 次"),
@@ -71001,14 +71014,15 @@
                 })
             }
             tableOnChange(e, t) {
+                const previous = this.props.user.sort || {};
+                const sort = t.order ? {sort_type: t.order === "ascend" ? "ASC" : "DESC", sort: t.columnKey} : {};
+                const ipChanged = (previous.sort === "connection_ips" || sort.sort === "connection_ips") &&
+                    (previous.sort !== sort.sort || previous.sort_type !== sort.sort_type);
                 Object(L["j"])("user_manage_page_size", e.pageSize),
                 this.props.dispatch({
                     type: "user/changeTable",
-                    pagination: e,
-                    sort: {
-                        sort_type: "ascend" === t.order ? "ASC" : "DESC",
-                        sort: t.columnKey
-                    }
+                    pagination: ipChanged ? {...e, current: 1} : e,
+                    sort
                 })
             }
             searchOnChange(e) {
@@ -71112,7 +71126,7 @@
                         okText: "关闭", maskClosable: true, width: 500,
                         content: el(UserIpStats, {id: user.id, dispatch: this.props.dispatch})
                     })
-                }, "IP 统计 · " + Object.keys(user.connection_ips || {}).length);
+                }, user.connection_ip_count == null ? "查看当前 IP" : "近" + user.connection_ip_days + "日 · " + user.connection_ip_count);
             }
             render() {
                 var e, t, n, r, o, p, m = this.props.user, b = m.users, x = m.pagination, _ = m.fetchLoading, E = m.filter, M = this.props.serverGroup.groups, R = this.props.plan.plans, N = [{
@@ -71193,6 +71207,8 @@
                 }, {
                     title: "连接 IP",
                     key: "connection_ips",
+                    sorter: true,
+                    sortDirections: ["descend", "ascend"],
                     render: (_, user) => this.renderConnectionIps(user)
                 }, {
                     title: "\u5230\u671f\u65f6\u95f4",
@@ -82637,6 +82653,25 @@
             path: "/user",
             exact: !0,
             component: n("d1ca").default
+        }, {
+            path: "/connection-ip",
+            exact: !0,
+            component: class ConnectionIpPage extends i.a.Component {
+                componentDidMount() {
+                    this.cleanup = window.mountV2BoardConnectionIps(this.container);
+                }
+                componentWillUnmount() {
+                    if (this.cleanup) this.cleanup();
+                }
+                render() {
+                    return i.a.createElement(n("Bl7J")["a"], Object.assign({}, this.props, {
+                        title: "连接 IP 管理"
+                    }), i.a.createElement("div", {
+                        ref: element => { this.container = element; },
+                        className: "block block-bottom bg-white p-3"
+                    }));
+                }
+            }
         }, {
             path: "/risk",
             exact: !0,
