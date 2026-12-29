@@ -30,6 +30,18 @@
 
 最后进入后台重新保存主题： 主题配置-选择default主题-主题设置-确定保存
 
+## 用户连接 IP 历史记录
+
+已有站点更新代码后，在项目根目录执行以下迁移，创建 `v2_user_ip_log` 表。
+
+```bash
+php artisan migrate --force --path=database/migrations/2026_12_29_000000_create_user_ip_log_table.php
+```
+
+如果已通过旧版 `update.sql` 建表，也可执行此命令补登记迁移。已有表和历史记录会保留，回滚迁移也不会删除该表。全新安装由 `database/install.sql` 建表。
+
+确认 Laravel 调度器每分钟运行 `php artisan schedule:run`。系统每 5 分钟批量入库，每日零点按「系统配置 → 节点 → 用户连接 IP 记录保存期限」清理过期记录，默认保留 30 天。
+
 ## 节点下发范围
 
 升级后在项目根目录执行节点授权迁移：
