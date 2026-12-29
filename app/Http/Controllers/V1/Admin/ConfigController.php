@@ -7,6 +7,7 @@ use App\Http\Requests\Admin\ConfigSave;
 use App\Jobs\SendEmailJob;
 use App\Models\User;
 use App\Services\NodeAccessService;
+use App\Services\UserIpBuffer;
 use App\Services\TelegramService;
 use App\Services\SubscribeAccessService;
 use App\Utils\Dict;
@@ -133,6 +134,7 @@ class ConfigController extends Controller
                 'server_api_url' => config('v2board.server_api_url'),
                 'server_token' => config('v2board.server_token'),
                 'server_pull_interval' => config('v2board.server_pull_interval', 60),
+                'user_ip_retention_days' => UserIpBuffer::retentionDays(),
                 'server_push_interval' => config('v2board.server_push_interval', 60),
                 'server_node_report_min_traffic' => config('v2board.server_node_report_min_traffic', 0),
                 'server_device_online_min_traffic' => config('v2board.server_device_online_min_traffic', 0),

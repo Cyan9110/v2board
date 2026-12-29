@@ -29,6 +29,7 @@ class Kernel extends ConsoleKernel
         Cache::put(CacheKey::get('SCHEDULE_LAST_CHECK_AT', null), time());
         // traffic
         $schedule->command('traffic:update')->everyMinute()->withoutOverlapping();
+        $schedule->command('user-ip:flush')->everyFiveMinutes();
         // v2board
         $schedule->command('v2board:statistics')->dailyAt('0:10');
         // check
@@ -39,6 +40,7 @@ class Kernel extends ConsoleKernel
         // reset
         $schedule->command('reset:traffic')->daily();
         $schedule->command('reset:log')->daily();
+        $schedule->command('user-ip:prune')->daily()->withoutOverlapping(120);
         // send
         $schedule->command('send:remindMail')->dailyAt('11:30');
         // horizon metrics

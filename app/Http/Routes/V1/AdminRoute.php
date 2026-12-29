@@ -121,6 +121,8 @@ class AdminRoute
             $router->post('/order/detail', 'V1\\Admin\\OrderController@detail');
             // User
             $router->get ('/user/fetch', 'V1\\Admin\\UserController@fetch');
+            $router->get('/user/ipStats', 'V1\\Admin\\UserController@ipStats');
+            $router->post('/user/ipHistory', 'V1\\Admin\\UserController@ipHistory');
             $router->post('/user/update', 'V1\\Admin\\UserController@update');
             $router->get ('/user/getUserInfoById', 'V1\\Admin\\UserController@getUserInfoById');
             $router->post('/user/generate', 'V1\\Admin\\UserController@generate');

@@ -7,6 +7,24 @@ SET sql_mode = 'NO_AUTO_VALUE_ON_ZERO';
 
 SET NAMES utf8mb4;
 
+
+CREATE TABLE IF NOT EXISTS `v2_user_ip_log` (
+    `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+    `record_date` date NOT NULL,
+    `user_id` bigint unsigned NOT NULL,
+    `node_type` varchar(24) NOT NULL,
+    `node_id` bigint unsigned NOT NULL,
+    `ip` varchar(45) NOT NULL,
+    `first_seen_at` int unsigned NOT NULL,
+    `last_seen_at` int unsigned NOT NULL,
+    `report_count` int unsigned NOT NULL,
+    `last_batch` char(32) NOT NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `user_day_node_ip` (`user_id`, `record_date`, `node_type`, `node_id`, `ip`),
+    KEY `ip_day` (`ip`, `record_date`),
+    KEY `day` (`record_date`)
+) ENGINE=InnoDB DEFAULT CHARSET=ascii;
+
 DROP TABLE IF EXISTS `failed_jobs`;
 CREATE TABLE `failed_jobs` (
                                `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,

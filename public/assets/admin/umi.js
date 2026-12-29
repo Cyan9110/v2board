@@ -6330,6 +6330,27 @@
                     placeholder: "\u8bf7\u8f93\u5165",
                     defaultValue: u.server_device_online_min_traffic,
                     onChange: e=>this.set("server", "server_device_online_min_traffic", e.target.value)
+                }))), f.a.createElement("div", null, f.a.createElement(m, {
+                    title: "用户连接 IP 记录保存期限",
+                    description: "默认 30 天，可设置 1 至 365 天，含今天。每日零点清理过期记录，延长保存期限无法恢复已删除的数据。"
+                }, f.a.createElement(a["a"], {
+                    addonAfter: "天", size: "large", type: "number", min: 1, max: 365, step: 1,
+                    defaultValue: u.user_ip_retention_days ?? 30,
+                    onKeyDown: e => { if (e.key === "Enter") { e.preventDefault(); e.target.blur(); } },
+                    onBlur: e => {
+                        const input = e.target, days = Number(input.value), previous = Number(u.user_ip_retention_days ?? 30);
+                        if (!Number.isInteger(days) || days < 1 || days > 365) {
+                            input.value = previous;
+                            window.alert("请输入 1 至 365 之间的整数天数。");
+                            return;
+                        }
+                        if (days < previous && !window.confirm("缩短至 " + days + " 天后，超期记录将不再显示，并在定时清理时永久删除。确认修改？")) {
+                            input.value = previous;
+                            return;
+                        }
+                        input.value = days;
+                        if (days !== previous) this.set("server", "user_ip_retention_days", days);
+                    }
                 }))), f.a.createElement(m, {
                     title: "\u5168\u5c40\u8bbe\u5907\u6570\u9650\u5236\u91c7\u7528\u5bbd\u677e\u6a21\u5f0f",
                     description: "\u5f00\u542f\u540e\u540c\u4e00IP\u5730\u5740\u4f7f\u7528\u591a\u4e2a\u8282\u70b9\u53ea\u7edf\u8ba1\u4e3a\u4e00\u4e2a\u8bbe\u5907"
@@ -70829,6 +70850,126 @@
           , A = n("Oa6W")
           , P = n("v32e")
           , j = n("X0q5");
+        function renderIpLocation(info) {
+            const el = g.a.createElement;
+            if (info === undefined || info === null) return el("small", {className: "d-block text-muted"}, "归属地数据暂不可用");
+            return el("div", {className: "text-muted", style: {overflowWrap: "anywhere"}},
+                [info.country || "归属地未知", info.operator || "运营商未知", info.asn].filter(Boolean).join(" · "));
+        }
+        class UserIpHistory extends g.a.Component {
+            constructor(props) {
+                super(props);
+                this.state = {loading: true, error: false, data: null, date: "", node: "", page: 1};
+            }
+            componentDidMount() { this.load(); }
+            componentWillUnmount() { this.closed = true; }
+            async load(page = 1, date = this.state.date, node = this.state.node) {
+                const {id, ip, days, dispatch} = this.props;
+                this.setState({loading: true, error: false, date, node, page});
+                try {
+                    const data = await dispatch({type: "user/ipHistory", params: {id, ip, days, page, date, node}});
+                    if (!this.closed) this.setState({loading: false, data, error: !data});
+                } catch (error) {
+                    if (!this.closed) this.setState({loading: false, error: true});
+                }
+            }
+            render() {
+                const el = g.a.createElement;
+                const {data, loading, error, date, node, page} = this.state;
+                const btn = (label, onClick, disabled) => el("button", {type: "button", className: "btn btn-sm btn-light", onClick, disabled}, label);
+                const clock = value => new Date(value * 1000).toLocaleTimeString("zh-CN", {hour12: false, timeZone: data.timezone});
+                return el("div", {style: {whiteSpace: "normal", overflowWrap: "anywhere"}},
+                    btn("← 返回统计", this.props.back),
+                    el("div", {className: "mt-2 mb-2"}, el("strong", null, this.props.ip), " · 近 " + this.props.days + " 天"),
+                    renderIpLocation(this.props.info),
+                    el("small", {className: "text-muted"}, "归属地及运营商按当前 IP 数据库显示。"),
+                    error ? el("div", null, "历史记录加载失败 ", btn("重试", () => this.load(page))) :
+                    !data ? "正在加载…" : el(g.a.Fragment, null,
+                        el("label", {className: "d-block"}, "上报日期",
+                            el("input", {type: "date", className: "form-control", min: data.start, max: data.end,
+                                disabled: loading, value: date, onChange: e => this.load(1, e.target.value)})),
+                        el("label", {className: "d-block"}, "节点",
+                            el("select", {className: "form-control", disabled: loading, value: node,
+                                onChange: e => this.load(1, date, e.target.value)},
+                                el("option", {value: ""}, "全部节点"),
+                                Object.entries(data.nodes).map(([key, name]) => el("option", {key, value: key}, name)))),
+                        el("div", {className: "d-flex justify-content-between align-items-center"},
+                            el("small", null, "共 " + data.total + " 条 · " + data.timezone),
+                            btn("清除筛选", () => this.load(1, "", ""), loading || (!date && !node))),
+                        el("div", {key: [date,node,page].join("|"), style: {maxHeight: "34vh", overflowY: "auto"}},
+                            loading ? "正在加载…" : !data.total ? "所选范围暂无已入库记录" :
+                            data.records.map(row => {
+                                const key = row.node_type + ":" + row.node_id;
+                                return el("div", {key: row.record_date + key, className: "py-2 border-bottom"},
+                                    el("strong", null, row.record_date), " · 上报 " + row.report_count + " 次",
+                                    el("div", null, data.nodes[key] || key),
+                                    el("small", {className: "text-muted"}, "首次 " + clock(row.first_seen_at) + " · 最后 " + clock(row.last_seen_at)));
+                            })),
+                        data.pages > 1 && el("div", {className: "mt-2 d-flex justify-content-between align-items-center"},
+                            btn("上一页", () => this.load(data.page - 1), loading || data.page <= 1), data.page + " / " + data.pages,
+                            btn("下一页", () => this.load(data.page + 1), loading || data.page >= data.pages))));
+            }
+        }
+        class UserIpStats extends g.a.Component {
+            constructor(props) {
+                super(props);
+                this.state = {days: 0, page: 1, loading: true, data: null, error: false};
+            }
+            componentDidMount() { this.load(0, 1); }
+            componentWillUnmount() { this.closed = true; }
+            async load(days, page) {
+                this.setState({days, page, loading: true, error: false});
+                try {
+                    const data = await this.props.dispatch({type: "user/ipStats", params: {id: this.props.id, days, page}});
+                    if (!this.closed) this.setState({loading: false, data, error: !data});
+                } catch (error) {
+                    if (!this.closed) this.setState({loading: false, error: true});
+                }
+            }
+            render() {
+                const el = g.a.createElement;
+                const {days, page, data, loading, error} = this.state;
+                const button = (text, action, disabled, active) => el("button", {
+                    type: "button", className: "btn btn-sm " + (active ? "btn-primary" : "btn-light"),
+                    disabled: disabled || loading, onClick: action
+                }, text);
+                if (error) return el("div", null, "统计加载失败 ", button("重试", () => this.load(days, page)));
+                if (!data) return "正在加载…";
+                if (this.state.detail) return el(UserIpHistory, {
+                    id: this.props.id, dispatch: this.props.dispatch, ip: this.state.detail, days: Math.min(days || 365, data.retention_days || 30),
+                    info: (data.ip_info || {})[this.state.detail],
+                    back: () => this.setState({detail: null})
+                });
+                const ipLink = ip => data.counts ? el("button", {type: "button", className: "btn btn-link p-0 text-left",
+                    style: {whiteSpace: "normal", overflowWrap: "anywhere"}, onClick: () => this.setState({detail: ip})},
+                    ip, el("small", {className: "ml-2"}, "历史详情 ›")) : el("strong", null, ip);
+                const live = Object.entries(data.live);
+                const counts = {0: live.length, ...data.counts};
+                const total = counts[days] || 0;
+                const pages = Math.ceil(total / data.page_size);
+                const date = time => w()(time * 1000).format("MM-DD HH:mm:ss");
+                return el("div", {style: {whiteSpace: "normal", overflowWrap: "anywhere"}},
+                    el("div", {style: {display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 6}},
+                        ...Array.from(new Set([0, 1, 7, 30, data.retention_days || 30])).filter(n => n <= (data.retention_days || 30)).map(n =>
+                            button((n === 0 ? "当前" : n === 1 ? "今日" : "近" + n + "日") +
+                            " · " + (counts[n] ?? "—"), () => this.load(n, 1), n === days || counts[n] === undefined, n === days))),
+                    el("small", {className: "d-block mt-2 text-muted"}, !data.counts ? "历史表尚未创建，仅显示最近 100 秒上报的 IP。" :
+                        days ? "按自然日跨节点去重，含今天。每 5 分钟入库，次数为节点上报次数。" : "最近 100 秒上报的独立 IP，按节点显示最后上报时间。"),
+                    el("div", {style: {maxHeight: "40vh", overflowY: "auto"}, key: days + "-" + page},
+                        loading ? "正在加载…" : !total ? "暂无记录" : days === 0 ?
+                            live.map(([ip, nodes]) => el("div", {key: ip, className: "mt-2"},
+                                ipLink(ip), renderIpLocation((data.ip_info || {})[ip]),
+                                Object.entries(nodes).map(([node, time]) => el("div", {key: node, className: "text-muted"},
+                                    node.replace(/^v2node(\d+)$/, "V2Node #$1"), " · ", date(time))))) :
+                            data.records.map(row => el("div", {key: row.ip, className: "mt-2"},
+                                ipLink(row.ip), renderIpLocation((data.ip_info || {})[row.ip]),
+                                el("div", null, row.nodes + " 个节点 · 上报 " + row.reports + " 次"),
+                                el("div", {className: "text-muted"}, "首次 " + date(row.first_seen) + " · 最后 " + date(row.last_seen))))),
+                    days > 0 && pages > 1 && el("div", {className: "mt-2 d-flex justify-content-between align-items-center"},
+                        button("上一页", () => this.load(days, page - 1), page <= 1), page + " / " + pages,
+                        button("下一页", () => this.load(days, page + 1), page >= pages)));
+            }
+        }
         class M extends g.a.Component {
             constructor(e) {
                 super(e),
@@ -70962,6 +71103,17 @@
                     cancelText: "\u53d6\u6d88"
                 })
             }
+            renderConnectionIps(user) {
+                const el = g.a.createElement;
+                return el("button", {
+                    type: "button", className: "btn btn-link p-0",
+                    onClick: () => p["a"].info({
+                        title: "用户 #" + user.id + " · IP 统计",
+                        okText: "关闭", maskClosable: true, width: 500,
+                        content: el(UserIpStats, {id: user.id, dispatch: this.props.dispatch})
+                    })
+                }, "IP 统计 · " + Object.keys(user.connection_ips || {}).length);
+            }
             render() {
                 var e, t, n, r, o, p, m = this.props.user, b = m.users, x = m.pagination, _ = m.fetchLoading, E = m.filter, M = this.props.serverGroup.groups, R = this.props.plan.plans, N = [{
                     title: "ID",
@@ -71038,6 +71190,10 @@
                             title: t.ips
                         }, `${deviceCount} / ${deviceLimit}`) : `${deviceCount} / ${deviceLimit}`
                     }
+                }, {
+                    title: "连接 IP",
+                    key: "connection_ips",
+                    render: (_, user) => this.renderConnectionIps(user)
                 }, {
                     title: "\u5230\u671f\u65f6\u95f4",
                     dataIndex: "expired_at",
@@ -81647,6 +81803,14 @@
                                 }
                         }, e)
                     })()
+                },
+                *ipHistory({params}) {
+                    const result = yield Object(a["b"])("/" + window.settings.secure_path + "/user/ipHistory", params);
+                    return result && result.code === 200 ? result.data : null;
+                },
+                *ipStats({params}) {
+                    const result = yield Object(a["a"])("/" + window.settings.secure_path + "/user/ipStats", params);
+                    return result && result.code === 200 ? result.data : null;
                 },
                 getUserInfoById(e, t) {
                     var n = e.id

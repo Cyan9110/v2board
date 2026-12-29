@@ -5,6 +5,7 @@ namespace App\Http\Controllers\V1\Server;
 use App\Http\Controllers\Controller;
 use App\Services\ServerService;
 use App\Services\UserService;
+use App\Services\UserIpBuffer;
 use App\Utils\CacheKey;
 use App\Utils\Helper;
 use Illuminate\Http\Request;
@@ -203,6 +204,13 @@ class UniProxyController extends Controller
         // 批量更新缓存
         foreach ($updates as $key => $value) {
             Cache::put($key, $value, 120);
+        }
+
+        try {
+            app(UserIpBuffer::class)->record($this->nodeType, (int)$this->nodeId, $data, $updateAt);
+        } catch (\Throwable $error) {
+            // History is best effort. Never expose raw IPs in the error log.
+            logger()->warning('用户连接 IP 缓冲失败', ['error' => get_class($error)]);
         }
 
         return response([
