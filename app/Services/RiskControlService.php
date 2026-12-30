@@ -73,9 +73,16 @@ class RiskControlService
     public static function mmdbStatus(): string
     {
         if (!class_exists(\MaxMind\Db\Reader::class)) {
-            $autoload = storage_path('app/risk/reader/vendor/autoload.php');
-            if (is_file($autoload) && is_readable($autoload)) {
-                require_once $autoload;
+            // Keep the fallback reader separate from the replaceable database files.
+            $dir = resource_path('maxmind-db/src/MaxMind/Db');
+            $files = ['Reader/InvalidDatabaseException', 'Reader/UnsupportedPlatformException',
+                'Reader/Util', 'Reader/Metadata', 'Reader/Decoder', 'Reader'];
+            foreach ($files as $file) {
+                if (!is_readable("$dir/$file.php")) return 'reader_missing';
+            }
+            foreach ($files as $file) {
+                $class = 'MaxMind\\Db\\' . str_replace('/', '\\', $file);
+                if (!class_exists($class, false)) require_once "$dir/$file.php";
             }
             if (!class_exists(\MaxMind\Db\Reader::class)) {
                 return 'reader_missing';

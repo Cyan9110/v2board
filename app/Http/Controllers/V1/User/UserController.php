@@ -475,6 +475,7 @@ class UserController extends Controller
         $transferAmount = (int)$request->input('transfer_amount');
         DB::beginTransaction();
         $order = new Order();
+        $order->order_ip = RiskControlService::normalizeIp($request->ip());
         $orderService = new OrderService($order);
         $order->user_id = $request->user['id'];
         $order->plan_id = 0;

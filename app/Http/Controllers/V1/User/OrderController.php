@@ -10,6 +10,7 @@ use App\Models\Plan;
 use App\Models\User;
 use App\Services\CouponService;
 use App\Services\OrderService;
+use App\Services\RiskControlService;
 use App\Services\PaymentService;
 use App\Services\PlanService;
 use App\Services\UserService;
@@ -90,6 +91,7 @@ class OrderController extends Controller
             $user = User::find($request->user['id']);
             DB::beginTransaction();
             $order = new Order();
+            $order->order_ip = RiskControlService::normalizeIp($request->ip());
             $orderService = new OrderService($order);
             $order->user_id = $request->user['id'];
             $order->plan_id = $request->input('plan_id');
@@ -156,6 +158,7 @@ class OrderController extends Controller
             abort(500, __('You have an unpaid or pending order, please try again later or cancel it'));
         }
         $order = new Order();
+        $order->order_ip = RiskControlService::normalizeIp($request->ip());
         $orderService = new OrderService($order);
         $order->user_id = $request->user['id'];
         $order->plan_id = $plan->id;

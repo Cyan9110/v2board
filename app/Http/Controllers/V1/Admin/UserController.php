@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\V1\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Services\SubscribeIpBuffer;
+use App\Services\SubscribeIpScore;
 use App\Http\Requests\Admin\UserFetch;
 use App\Http\Requests\Admin\UserGenerate;
 use App\Http\Requests\Admin\UserSendMail;
@@ -199,6 +201,7 @@ class UserController extends Controller
         $data = $request->validate([
             'id' => 'required|integer|min:1',
             'ip' => 'required|ip',
+            'include_mapped' => 'boolean',
             'days' => 'required|integer|between:1,365',
             'page' => 'required|integer|min:1|max:1000000',
             'start' => 'required_with:end|date_format:Y-m-d',
@@ -217,7 +220,7 @@ class UserController extends Controller
             $start = $data['start'];
         }
         $query = DB::table('v2_user_ip_log')->where('user_id', $data['id'])
-            ->where('ip', inet_ntop(inet_pton($data['ip'])))
+            ->whereIn('ip', UserIpBuffer::historyAddresses($data['ip'], !empty($data['include_mapped'])))
             ->whereBetween('record_date', [$start, $end]);
 
         $items = (clone $query)->distinct()->orderBy('node_type')->orderBy('node_id')
@@ -252,6 +255,8 @@ class UserController extends Controller
                 return filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false;
             }, ARRAY_FILTER_USE_KEY);
         }
+        $subscriptions = SubscribeIpScore::available($rules)
+            ? SubscribeIpScore::batch(array_keys($live), $date, $rules) : [];
         $daily = $addresses = $risks = [];
         if ($history) {
             $rows = DB::table('v2_user_ip_log')->where('record_date', $date)->where('ip', 'not like', '%:%')
@@ -270,7 +275,7 @@ class UserController extends Controller
         foreach ($live as $id => $ips) {
             $saved = $daily[$id] ?? [];
             $flags = LiveConnectionIps::flags($ips + $saved, $info);
-            $risks[$id] = AccountIpScore::evaluate(count($ips), $flags, $history ? count($saved) : null, $rules);
+            $risks[$id] = AccountIpScore::evaluate(count($ips), $flags, $history ? count($saved) : null, $rules, $subscriptions[$id] ?? null);
         }
         return $risks;
     }
@@ -281,6 +286,9 @@ class UserController extends Controller
         $groups = [];
         $online = array_fill_keys(LiveConnectionIps::candidates($now, 0), true);
         $ids = $online;
+        if (SubscribeIpScore::available($rules)) {
+            foreach (SubscribeIpScore::candidates($date, $rules)->pluck('user_id') as $id) $ids[(int)$id] = true;
+        }
         if ($history) {
             // Offline users need at least two addresses for a region change, or the first daily tier.
             $eligible = DB::table('v2_user_ip_log')->where('record_date', $date)->where('ip', 'not like', '%:%')->groupBy('user_id')
@@ -336,9 +344,27 @@ class UserController extends Controller
                     ->select('v2_user.*', DB::raw('(u+d) as total_used'), DB::raw('COALESCE(ip_counts.ip_total, 0) AS connection_ip_count'));
             }
         }
+        $sortSubscriptions = in_array($sort, ['subscribe_ip_count', 'subscribe_request_count'], true);
+        $subscriptionDays = min(30, SubscribeIpBuffer::retentionDays());
+        $subscriptions = null;
+        if (\Illuminate\Support\Facades\Schema::hasTable('v2_user_subscribe_ip_log')) {
+            $subscriptions = DB::table('v2_user_subscribe_ip_log')
+                ->whereBetween('record_date', [$today->copy()->subDays($subscriptionDays - 1)->toDateString(), $today->toDateString()])
+                ->selectRaw('user_id AS sub_uid, COUNT(DISTINCT ip) AS ip_total, SUM(request_count) AS pull_total')
+                ->groupBy('user_id');
+        }
         $rules = AccountIpScore::rules();
         $now = $today->timestamp;
-        if ($sort === 'risk_score') {
+        if ($sortSubscriptions) {
+            if ($subscriptions) {
+                $userModel->leftJoinSub($subscriptions, 'sub_counts', 'sub_counts.sub_uid', '=', 'v2_user.id')
+                    ->select('v2_user.*', DB::raw('(u+d) as total_used'))
+                    ->selectRaw('COALESCE(sub_counts.ip_total, 0) AS subscribe_ip_count,
+                        COALESCE(sub_counts.pull_total, 0) AS subscribe_request_count')
+                    ->orderBy($sort, $sortType);
+            }
+            $userModel->orderByDesc('v2_user.id');
+        } elseif ($sort === 'risk_score') {
             if ($rules['enabled']) $this->orderByRisk($userModel, $sortType, $now, $rules, isset($counts));
             $userModel->orderByDesc('v2_user.id');
         } elseif ($sort === 'connection_ips') {
@@ -348,6 +374,12 @@ class UserController extends Controller
             $userModel->orderBy($sort, $sortType);
         }
         $res = $userModel->forPage($current, $pageSize)->get();
+        $res->makeVisible('last_login_ip');
+        // For other sorts, aggregate only the current page in one query.
+        $pageSubscriptions = [];
+        if ($subscriptions && !$sortSubscriptions && $res->isNotEmpty()) {
+            $pageSubscriptions = $subscriptions->whereIn('user_id', $res->modelKeys())->get()->keyBy('sub_uid');
+        }
         $pageCounts = [];
         if (isset($counts) && $sort !== 'connection_ips' && $res->isNotEmpty()) {
             $pageCounts = $counts->whereIn('user_id', $res->modelKeys())->groupBy('user_id')
@@ -378,6 +410,12 @@ class UserController extends Controller
             $res[$i]['connection_ip_count'] = isset($counts)
                 ? (int)($res[$i]['connection_ip_count'] ?? $pageCounts[$res[$i]['id']] ?? 0) : null;
             $res[$i]['connection_ip_days'] = $days;
+            $sub = $pageSubscriptions[$res[$i]['id']] ?? null;
+            $res[$i]['subscribe_ip_days'] = $subscriptionDays;
+            $res[$i]['subscribe_ip_count'] = $subscriptions
+                ? (int)($res[$i]['subscribe_ip_count'] ?? $sub->ip_total ?? 0) : null;
+            $res[$i]['subscribe_request_count'] = $subscriptions
+                ? (int)($res[$i]['subscribe_request_count'] ?? $sub->pull_total ?? 0) : null;
             $score = $rules['enabled'] ? (int)($res[$i]['risk_score'] ?? $risks[$res[$i]['id']]['score'] ?? 0) : null;
             $res[$i]['risk_score'] = $score;
             $res[$i]['risk_level'] = $score === null ? null : AccountIpScore::level($score, $rules);

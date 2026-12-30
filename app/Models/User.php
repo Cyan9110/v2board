@@ -9,6 +9,7 @@ class User extends Model
     protected $table = 'v2_user';
     protected $dateFormat = 'U';
     protected $guarded = ['id'];
+    protected $hidden = ['last_login_ip'];
     protected $casts = [
         'created_at' => 'timestamp',
         'updated_at' => 'timestamp'

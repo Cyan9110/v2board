@@ -43,6 +43,7 @@ class OrderController extends Controller
     {
         $order = Order::find($request->input('id'));
         if (!$order) abort(500, '订单不存在');
+        $order->makeVisible('order_ip');
         $order['coupon_code'] = $order->coupon_id
             ? Coupon::whereKey($order->coupon_id)->value('code')
             : null;

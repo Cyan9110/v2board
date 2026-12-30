@@ -29,13 +29,13 @@ class ConnectionIpInfo
 
     private function keys(array $addresses): array
     {
-        $dir = resource_path('ip2region');
+        $dir = storage_path('app/ipdb');
         $versions = [];
         foreach ([$dir . '/ip2region_v4.xdb', $dir . '/ip2region_v6.xdb', config('risk.mmdb')] as $file) {
             if ($file) clearstatcache(true, $file);
             $versions[] = $file && is_readable($file) ? filemtime($file) . '-' . filesize($file) : '-';
         }
-        $prefix = 'v2board:{ip-info}:v1:' . implode(':', $versions) . ':';
+        $prefix = 'v2board:{ip-info}:v2:' . implode(':', $versions) . ':';
         $keys = [];
         foreach ($addresses as $ip) {
             if (filter_var($ip, FILTER_VALIDATE_IP)) {
@@ -107,9 +107,10 @@ class ConnectionIpInfo
         foreach ($addresses as $ip) {
             if (filter_var($ip, FILTER_VALIDATE_IP)) $groups[strpos($ip, ':') === false ? 4 : 6][] = $ip;
         }
-        $dir = resource_path('ip2region');
-        if (!is_readable($dir . '/Searcher.class.php')) return $result;
-        require_once $dir . '/Searcher.class.php';
+        $dir = storage_path('app/ipdb');
+        $searcher = resource_path('ip2region/Searcher.class.php');
+        if (!is_readable($searcher)) return $result;
+        require_once $searcher;
         foreach ($groups as $version => $ips) {
             $file = $dir . "/ip2region_v{$version}.xdb";
             if (!is_readable($file)) continue;

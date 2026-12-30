@@ -6062,7 +6062,42 @@
                     isChildren: !0,
                     title: "免开启的账号",
                     description: "每行一个邮箱或用户 ID。保存后，账号更换订阅 Token 仍可免开启。"
-                }, window.renderV2BoardSubscribeExemptAccounts(f.a))) : "")), f.a.createElement(s["a"].TabPane, {
+                }, window.renderV2BoardSubscribeExemptAccounts(f.a))) : "",
+                ...[
+                    ["subscribe_ip_enabled", "订阅 IP 统计", "仅统计成功拉取。关闭后停止采集，已缓冲的记录仍会入库。"],
+                    ["subscribe_ip_record_ua", "记录订阅客户端 UA", "关闭后新记录不保存客户端 UA，已有记录不变。"],
+                    ["subscribe_ip_record_protocol", "记录订阅格式", "关闭后新记录不保存下发格式，已有记录不变。"],
+                    ["subscribe_ip_auto_prune", "自动清理订阅 IP 记录", "每天 00:05 按面板时区清理超期记录。关闭后仍限制查询范围，重新开启后将清理超期记录。"]
+                ].map(([key, title, description]) => f.a.createElement(m, {
+                    key, title, description
+                }, f.a.createElement(l["a"], {
+                    checked: Number(r[key] ?? 1) === 1,
+                    onChange: enabled => this.set("subscribe", key, enabled ? 1 : 0)
+                }))),
+                f.a.createElement(m, {
+                    title: "订阅 IP 记录保存期限",
+                    description: "默认 30 天，含今天，独立于连接 IP。缩短后立即限制可查范围，已清理记录无法恢复。"
+                }, f.a.createElement(a["a"], {
+                    key: r.subscribe_ip_retention_days ?? 30,
+                    type: "number", min: 1, max: 365, step: 1, addonAfter: "天", size: "large",
+                    defaultValue: r.subscribe_ip_retention_days ?? 30,
+                    onKeyDown: e => { if (e.key === "Enter") { e.preventDefault(); e.target.blur(); } },
+                    onBlur: e => {
+                        const input = e.target, days = Number(input.value), previous = Number(r.subscribe_ip_retention_days ?? 30);
+                        if (!Number.isInteger(days) || days < 1 || days > 365) {
+                            input.value = previous;
+                            window.alert("请输入 1 至 365 之间的整数天数。");
+                            return;
+                        }
+                        if (days < previous && Number(r.subscribe_ip_auto_prune ?? 1) &&
+                            !window.confirm("缩短至 " + days + " 天后，自动清理会永久删除超期订阅 IP 记录。确认修改？")) {
+                            input.value = previous;
+                            return;
+                        }
+                        input.value = days;
+                        if (days !== previous) this.set("subscribe", "subscribe_ip_retention_days", days);
+                    }
+                })))), f.a.createElement(s["a"].TabPane, {
                     tab: "\u5145\u503c",
                     key: "deposit"
                 }, f.a.createElement("div", {
@@ -21176,6 +21211,13 @@
                         href: "/connection-ip",
                         icon: o.a.createElement("i", {
                             className: "nav-main-link-icon si si-globe"
+                        })
+                    }, {
+                        title: "订阅 IP 管理",
+                        type: "item",
+                        href: "/subscribe-ip",
+                        icon: o.a.createElement("i", {
+                            className: "nav-main-link-icon si si-cloud-download"
                         })
                     }, {
                         title: "订阅风控",
@@ -70867,6 +70909,81 @@
             return el("div", {className: "text-muted", style: {overflowWrap: "anywhere"}},
                 [[info.country, info.province, info.city].filter(Boolean).join(" ") || "归属地未知", info.operator || "运营商未知", info.asn].filter(Boolean).join(" · "));
         }
+        class SubscribeIpDetails extends g.a.Component {
+            constructor(props) {
+                super(props);
+                this.state = {days: 30, page: 1, row: null, date: "", loading: true};
+            }
+            componentDidMount() { this.load(30); }
+            componentWillUnmount() { this.closed = true; }
+            async load(days, page = 1, row = null, date = "") {
+                const params = {id: this.props.id, days, page};
+                if (row) params.ip = row.ip;
+                if (date) params.date = date;
+                this.setState({days, page, row, date, loading: true, error: false});
+                try {
+                    const data = await this.props.dispatch({type: "user/subscribeIpDetails", params});
+                    if (!data) throw new Error();
+                    if (!this.closed) this.setState(row ? {detail: data, loading: false} : {list: data, days: data.days || days, loading: false});
+                } catch (error) {
+                    if (!this.closed) this.setState({loading: false, error: true});
+                }
+            }
+            render() {
+                const el = g.a.createElement;
+                const {days, page, row, date, list, detail, loading, error} = this.state;
+                const button = (text, action, disabled = false, active = false) => el("button", {
+                    type: "button", disabled: loading || disabled, onClick: action,
+                    className: "btn btn-sm " + (active ? "btn-primary" : "btn-light")
+                }, text);
+                const back = row && button("← 返回 IP 列表", () => this.setState({row: null, detail: null, error: false, page: list.page, date: ""}));
+                if (error) return el("div", null, back, " 加载失败 ", button("重试", () => this.load(days, page, row, date)));
+                if (loading) return "正在加载订阅记录…";
+                const data = row ? detail : list;
+                const clock = new Intl.DateTimeFormat("zh-CN", {timeZone: data.timezone, year: "numeric", month: "2-digit",
+                    day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"});
+                const times = (first, last) => el("small", {className: "d-block text-muted"},
+                    "首次 " + clock.format(first * 1000) + " · 最后 " + clock.format(last * 1000));
+                const go = n => this.load(days, n, row, date);
+                return el("div", {style: {whiteSpace: "normal", overflowWrap: "anywhere"}},
+                    button("订阅与连接 IP 交叉分析", () => window.openIpComparison(this.props.id, {start: data.start, end: data.end})),
+                    row ? el("div", null, back,
+                        el("strong", {className: "d-block mt-2"}, row.ip + " · 成功 " + row.pulls + " 次"),
+                        renderIpLocation(list.info[row.ip]),
+                        el("div", null, button("关联账户 · " + detail.accounts, () =>
+                            window.openV2BoardIpAccounts(row.ip, {start: data.start, end: data.end}, true)), "（含当前用户）"),
+                        times(row.first_seen, row.last_seen),
+                        el("div", {className: "d-flex flex-wrap align-items-center my-2", style: {gap: 6}},
+                            el("input", {type: "date", className: "form-control form-control-sm", style: {width: "auto", maxWidth: "100%"},
+                                "aria-label": "拉取日期", min: data.start, max: data.end, value: date,
+                                onChange: e => this.load(days, 1, row, e.target.value)}),
+                            button("全部日期", () => this.load(days, 1, row), !date)))
+                    : el("div", {className: "d-flex flex-wrap", style: {gap: 5}},
+                        ...Object.keys(list.summary).map(Number).map(n => el("button", {key: n, type: "button",
+                            className: "btn btn-sm " + (days === n ? "btn-primary" : "btn-light"),
+                            style: {flex: "1 1 100px", whiteSpace: "normal"}, onClick: () => this.load(n)},
+                            el("strong", {className: "d-block"}, n === 1 ? "今日" : "近 " + n + " 日"),
+                            list.summary[n].ips + " 个 IP · " + list.summary[n].pulls + " 次"))),
+                    el("small", {className: "d-block text-muted my-2"}, data.start + " 至 " + data.end + " · " + data.timezone +
+                        (row ? " · 按日期、UA 和格式汇总" : " · 每 5 分钟入库")),
+                    el("div", {key: [days, row && row.ip, date, data.page].join("|"), style: {maxHeight: "38vh", overflowY: "auto"}},
+                        !data.records.length ? "暂无成功拉取记录" : data.records.map((item, index) =>
+                            row ? el("div", {key: index, className: "py-2 border-bottom"},
+                                el("strong", null, item.record_date + " · " + (item.protocol || "格式未记录") + " · " + item.request_count + " 次"),
+                                el("div", null, "UA　" + (item.user_agent || "未记录或未提供")),
+                                times(item.first_seen_at, item.last_seen_at))
+                            : el("div", {key: item.ip, className: "py-2 border-bottom"},
+                                el("button", {type: "button", className: "btn btn-link p-0 text-left",
+                                    style: {whiteSpace: "normal", overflowWrap: "anywhere"}, onClick: () => this.load(days, 1, item)},
+                                    item.ip, el("small", {className: "ml-2"}, "拉取历史 ›")),
+                                renderIpLocation(list.info[item.ip]),
+                                el("div", null, "成功 " + item.pulls + " 次 · " + item.agents + " 种 UA · " + item.formats + " 种格式"),
+                                times(item.first_seen, item.last_seen)))),
+                    data.pages > 1 && el("div", {className: "d-flex align-items-center justify-content-between mt-2"},
+                        button("上一页", () => go(data.page - 1), data.page <= 1), data.page + " / " + data.pages,
+                        button("下一页", () => go(data.page + 1), data.page >= data.pages)));
+            }
+        }
         class UserIpHistory extends g.a.Component {
             constructor(props) {
                 super(props);
@@ -70970,6 +71087,7 @@
                             " · " + (counts[n] ?? "—"), () => this.load(n, 1), n === days || counts[n] === undefined, n === days))),
                     el("small", {className: "d-block mt-2 text-muted"}, !data.counts ? "历史表尚未创建，仅显示最近 100 秒上报的 IP。" :
                         days ? "按自然日跨节点去重，含今天。每 5 分钟入库，次数为节点上报次数。" : "最近 100 秒上报的独立 IP，按节点显示最后上报时间。"),
+                    button("订阅与连接 IP 交叉分析", () => window.openIpComparison(this.props.id, {days: days || 1})),
                     data.risk && el("details", {className: "mt-2", open: this.props.riskDetail || undefined},
                         el("summary", {style: {cursor: "pointer"}}, "账户异常评分 " + data.risk.score + " / 100 · " + data.risk.level),
                         el("small", {className: "text-muted"}, window.describeIpScore(data.risk) + "。仅供核查，不随历史日期筛选变化。")),
@@ -71023,7 +71141,7 @@
             tableOnChange(e, t) {
                 const previous = this.props.user.sort || {};
                 const sort = t.order ? {sort_type: t.order === "ascend" ? "ASC" : "DESC", sort: t.columnKey} : {};
-                const ipChanged = [previous.sort, sort.sort].some(key => ["connection_ips", "risk_score"].includes(key)) &&
+                const ipChanged = [previous.sort, sort.sort].some(key => ["connection_ips", "subscribe_ip_count", "subscribe_request_count", "risk_score"].includes(key)) &&
                     (previous.sort !== sort.sort || previous.sort_type !== sort.sort_type);
                 Object(L["j"])("user_manage_page_size", e.pageSize),
                 this.props.dispatch({
@@ -71124,6 +71242,18 @@
                     cancelText: "\u53d6\u6d88"
                 })
             }
+            renderSubscribeCount(value, user, label) {
+                const el = g.a.createElement;
+                const period = user.subscribe_ip_days === 1 ? "今日" : "近" + (user.subscribe_ip_days || 30) + "日";
+                if (value == null) return el("span", {title: "订阅 IP 统计暂不可用，请检查数据库迁移"}, "—");
+                return el("button", {
+                    type: "button", className: "btn btn-link p-0 text-nowrap", title: period + label + "，点击查看详情",
+                    onClick: () => p["a"].info({
+                        title: "用户 #" + user.id + " · 订阅 IP 详情", okText: "关闭", maskClosable: true, width: 560,
+                        content: el(SubscribeIpDetails, {id: user.id, dispatch: this.props.dispatch})
+                    })
+                }, period + " · " + value.toLocaleString("zh-CN"));
+            }
             renderUserRisk(user) {
                 const el = g.a.createElement;
                 if (user.risk_score == null) return el("span", {className: "text-muted"}, "已关闭");
@@ -71166,6 +71296,11 @@
                             status: (new Date).getTime() / 1e3 - 600 > t.t ? "default" : "success"
                         }), e)
                     }
+                }, {
+                    title: "最后登录 IP",
+                    dataIndex: "last_login_ip",
+                    key: "last_login_ip",
+                    render: ip => g.a.createElement("span", {className: "text-nowrap"}, ip || "未记录")
                 }, {
                     title: "\u72b6\u6001",
                     dataIndex: "banned",
@@ -71230,6 +71365,20 @@
                     sorter: true,
                     sortDirections: ["descend", "ascend"],
                     render: (_, user) => this.renderConnectionIps(user)
+                }, {
+                    title: "订阅 IP",
+                    key: "subscribe_ip_count",
+                    dataIndex: "subscribe_ip_count",
+                    sorter: true,
+                    sortDirections: ["descend", "ascend"],
+                    render: (value, user) => this.renderSubscribeCount(value, user, "独立订阅 IP 数")
+                }, {
+                    title: "拉取次数",
+                    key: "subscribe_request_count",
+                    dataIndex: "subscribe_request_count",
+                    sorter: true,
+                    sortDirections: ["descend", "ascend"],
+                    render: (value, user) => this.renderSubscribeCount(value, user, "成功拉取订阅次数")
                 }, {
                     title: "风险等级",
                     key: "risk_score",
@@ -81846,6 +81995,10 @@
                         }, e)
                     })()
                 },
+                *subscribeIpDetails({params}) {
+                    const result = yield Object(a["b"])("/" + window.settings.secure_path + "/user/subscribeIpDetails", params);
+                    return result && result.code === 200 ? result.data : null;
+                },
                 *ipHistory({params}) {
                     const result = yield Object(a["b"])("/" + window.settings.secure_path + "/user/ipHistory", params);
                     return result && result.code === 200 ? result.data : null;
@@ -82692,6 +82845,25 @@
                 render() {
                     return i.a.createElement(n("Bl7J")["a"], Object.assign({}, this.props, {
                         title: "连接 IP 管理"
+                    }), i.a.createElement("div", {
+                        ref: element => { this.container = element; },
+                        className: "block block-bottom bg-white p-3"
+                    }));
+                }
+            }
+        }, {
+            path: "/subscribe-ip",
+            exact: !0,
+            component: class SubscribeIpPage extends i.a.Component {
+                componentDidMount() {
+                    this.cleanup = window.mountV2BoardConnectionIps(this.container, true);
+                }
+                componentWillUnmount() {
+                    if (this.cleanup) this.cleanup();
+                }
+                render() {
+                    return i.a.createElement(n("Bl7J")["a"], Object.assign({}, this.props, {
+                        title: "订阅 IP 管理"
                     }), i.a.createElement("div", {
                         ref: element => { this.container = element; },
                         className: "block block-bottom bg-white p-3"
@@ -95908,6 +96080,13 @@
                 }, "\u8ba2\u5355\u53f7"), g.a.createElement(S["a"], {
                     span: 18
                 }, this.state.order.trade_no)), g.a.createElement(E["a"], {
+                    gutter: [16, 16],
+                    style: n
+                }, g.a.createElement(S["a"], {
+                    span: 6
+                }, "下单 IP"), g.a.createElement(S["a"], {
+                    span: 18, style: {overflowWrap: "anywhere"}
+                }, this.state.order.order_ip || "未记录")), g.a.createElement(E["a"], {
                     gutter: [16, 16],
                     style: n
                 }, g.a.createElement(S["a"], {

@@ -8,10 +8,21 @@ use RuntimeException;
 
 class UserIpBuffer
 {
+    use DrainsIpBatches;
+
     // Both keys use the same Redis Cluster slot. Only the active hash accepts writes.
     private const ACTIVE = 'v2board:{user-ip}:active';
     private const PENDING = 'v2board:{user-ip}:pending';
     private const BATCH_SIZE = 250;
+
+    public static function historyAddresses(string $ip, bool $includeMapped): array
+    {
+        $address = inet_ntop(inet_pton($ip));
+        if ($includeMapped && strpos($address, ':') === false) {
+            return [$address, '::ffff:' . $address];
+        }
+        return [$address];
+    }
 
     public static function retentionDays(): int
     {
@@ -63,65 +74,28 @@ LUA;
         }
     }
 
-    // Resume an interrupted batch before claiming new data. The batch ID survives retries.
-    private const CLAIM = <<<'LUA'
-if redis.call('EXISTS', KEYS[2]) == 1 then
-    return redis.call('HGET', KEYS[2], '_batch')
-end
-if redis.call('EXISTS', KEYS[1]) == 0 then return '' end
-redis.call('HSET', KEYS[1], '_batch', ARGV[1])
-redis.call('RENAME', KEYS[1], KEYS[2])
-redis.call('EXPIRE', KEYS[2], 172800)
-return ARGV[1]
-LUA;
-
-    private const READ = <<<'LUA'
-if redis.call('HGET', KEYS[1], '_batch') ~= ARGV[1] then return {} end
-return redis.call('HSCAN', KEYS[1], ARGV[2], 'COUNT', ARGV[3])
-LUA;
-
-    private const ACK = <<<'LUA'
-if redis.call('HGET', KEYS[1], '_batch') ~= ARGV[1] then return 0 end
-return redis.call('DEL', KEYS[1])
-LUA;
-
     public function flush(): int
     {
         $total = 0;
         $cutoff = self::cutoffDate();
-        // At most one retry and one freshly rotated batch per run.
-        for ($round = 0; $round < 2; $round++) {
-            $id = bin2hex(random_bytes(16));
-            $batch = Redis::eval(self::CLAIM, 2, self::ACTIVE, self::PENDING, $id);
-            if ($batch === '') break;
-            if (!$batch) throw new RuntimeException('IP buffer claim failed');
-            $cursor = '0';
-            do {
-                $page = Redis::eval(self::READ, 1, self::PENDING, $batch, $cursor, self::BATCH_SIZE);
-                if (!$page) throw new RuntimeException('IP buffer batch expired or changed');
-                [$cursor, $items] = $page;
-                $rows = [];
-                for ($i = 0; $i < count($items); $i += 2) {
-                    if ($items[$i] === '_batch') continue;
-                    $key = explode('|', $items[$i]);
-                    if ($key[0] < $cutoff) continue;
-                    $rows[] = array_merge($key, explode(':', $items[$i + 1]), [$batch]);
-                }
-                foreach (array_chunk($rows, self::BATCH_SIZE) as $chunk) {
-                    $this->persist($chunk);
-                    $total += count($chunk);
-                    // Cache failures must never delay acknowledgement of persisted history.
-                    try {
-                        app(ConnectionIpInfo::class)->enqueue(array_column($chunk, 4));
-                    } catch (\Throwable $error) {
-                        report($error);
-                    }
-                }
-            } while ((string)$cursor !== '0');
-            if (!Redis::eval(self::ACK, 1, self::PENDING, $batch)) {
-                throw new RuntimeException('IP buffer acknowledgement failed');
+        foreach ($this->pendingPages() as [$batch, $items]) {
+            $rows = [];
+            for ($i = 0; $i < count($items); $i += 2) {
+                if ($items[$i] === '_batch') continue;
+                $key = explode('|', $items[$i]);
+                if ($key[0] < $cutoff) continue;
+                $rows[] = array_merge($key, explode(':', $items[$i + 1]), [$batch]);
             }
-            if ($batch === $id) break;
+            foreach (array_chunk($rows, self::BATCH_SIZE) as $chunk) {
+                $this->persist($chunk);
+                $total += count($chunk);
+                // Cache failures must never delay acknowledgement of persisted history.
+                try {
+                    app(ConnectionIpInfo::class)->enqueue(array_column($chunk, 4));
+                } catch (\Throwable $error) {
+                    report($error);
+                }
+            }
         }
         return $total;
     }

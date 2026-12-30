@@ -73,18 +73,7 @@ IP 归属数据由 [IPinfo Lite](https://ipinfo.io/lite) 提供，随项目分�
    php artisan migrate --force --path=database/migrations/2026_11_29_000000_add_deleted_at_to_risk_bans.php
    ```
 
-3. 启用机房 IP 识别时，将 `ipinfo_lite.mmdb` 放到 `storage/app/risk/ipinfo_lite.mmdb`，或者通过 `RISK_MMDB_PATH` 指定路径。确保 PHP 运行账号可以读取文件。站点有 `composer.lock` 时，可定向安装 Reader。
-
-   ```bash
-   composer update maxmind-db/reader --with-dependencies --no-dev
-   ```
-
-   站点缺少 `composer.lock` 时，用有写权限的部署账号独立安装。应用会自动加载独立目录中的 Reader。
-
-   ```bash
-   mkdir -p storage/app/risk/reader
-   composer --working-dir=storage/app/risk/reader require 'maxmind-db/reader:^1.11' --no-plugins --no-scripts
-   ```
+3. 启用机房 IP 识别时，将 `ipinfo_lite.mmdb` 放到 `storage/app/ipdb/ipinfo_lite.mmdb`，或者通过 `RISK_MMDB_PATH` 指定路径。确保 PHP 运行账号可以读取文件。系统优先使用项目 Composer 或 PHP 扩展提供的 MaxMind Reader。未安装时自动加载 `resources/maxmind-db/` 中的备用读取器。部署时请一并上传完整目录，数据库目录只存放数据文件。
 
 4. 在 `.env` 设置 `RISK_ENABLED=true`，确认 Redis 可连接，再刷新配置和视图缓存。
 

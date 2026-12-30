@@ -11,7 +11,7 @@ class AccountIpScore
         'today1' => 8, 'today2' => 15, 'today3' => 30,
         'today_points1' => 5, 'today_points2' => 15, 'today_points3' => 25,
         'city' => 20, 'province' => 20, 'country' => 40, 'medium' => 40, 'high' => 70,
-    ];
+    ] + SubscribeIpScore::DEFAULTS;
 
     public static function normalize($input): array
     {
@@ -19,20 +19,22 @@ class AccountIpScore
             throw new \InvalidArgumentException('评分规则字段不完整或包含未知字段');
         }
         foreach ($input as $key => $value) {
-            $count = preg_match('/^(live|today)[123]$/D', $key);
-            $max = $count ? 10000 : ($key === 'enabled' ? 1 : 100);
+            $count = preg_match('/^(live|today|sub_ips|sub_pulls|sub_agents)[123]$/D', $key);
+            $max = $count ? 10000 : (in_array($key, ['enabled', 'sub_enabled'], true) ? 1 : 100);
+            if ($key === 'sub_agents1') $max = SubscribeIpBuffer::UA_LIMIT;
+            if ($key === 'sub_pulls1' || $key === 'sub_pulls2') $max = 100000000;
             $min = $count || $key === 'medium' ? 1 : 0;
-            if ((!is_string($value) && !is_int($value)) || !preg_match('/^[0-9]{1,5}$/D', (string)$value)
+            if ((!is_string($value) && !is_int($value)) || !preg_match('/^[0-9]{1,9}$/D', (string)$value)
                 || (int)$value < $min || (int)$value > $max) {
                 throw new \InvalidArgumentException("请检查 {$key}，须为 {$min} 至 {$max} 的整数");
             }
             $input[$key] = (int)$value;
         }
-        foreach (['live', 'today'] as $type) {
-            for ($i = 1; $i < 3; $i++) {
+        foreach (['live' => 3, 'today' => 3, 'sub_ips' => 2, 'sub_pulls' => 2] as $type => $tiers) {
+            for ($i = 1; $i < $tiers; $i++) {
                 if ($input[$type . $i] >= $input[$type . ($i + 1)]
                     || $input[$type . '_points' . $i] > $input[$type . '_points' . ($i + 1)]) {
-                    throw new \InvalidArgumentException('各档 IP 数须递增，分值不能逐档降低');
+                    throw new \InvalidArgumentException('各档阈值须递增，分值不能逐档降低');
                 }
             }
         }
@@ -47,7 +49,7 @@ class AccountIpScore
         try {
             $stored = config('v2board.ip_risk_rules', self::DEFAULTS);
             // Existing installations may have custom rules saved before city detection.
-            if (is_array($stored)) $stored += ['city' => self::DEFAULTS['city']];
+            if (is_array($stored)) $stored += ['city' => self::DEFAULTS['city']] + SubscribeIpScore::DEFAULTS;
             return self::normalize($stored);
         } catch (\InvalidArgumentException $error) {
             return self::DEFAULTS;
@@ -59,7 +61,7 @@ class AccountIpScore
         return $score >= $rules['high'] ? '高' : ($score >= $rules['medium'] ? '中' : ($score > 0 ? '低' : '未触发'));
     }
 
-    public static function evaluate(int $online, array $flags, ?int $today, array $rules): ?array
+    public static function evaluate(int $online, array $flags, ?int $today, array $rules, ?array $subscription = null): ?array
     {
         if (!$rules['enabled']) return null;
         $reasons = [];
@@ -80,8 +82,9 @@ class AccountIpScore
             }
         }
         if ($points) $reasons[] = compact('label', 'points');
+        if ($subscription) $reasons = array_merge($reasons, $subscription['reasons']);
         $score = min(100, array_sum(array_column($reasons, 'points')));
         $level = self::level($score, $rules);
-        return compact('score', 'level', 'reasons', 'online', 'today');
+        return compact('score', 'level', 'reasons', 'online', 'today', 'subscription');
     }
 }

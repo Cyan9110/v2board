@@ -1,4 +1,4 @@
-window.mountV2BoardConnectionIps = container => {
+window.mountV2BoardConnectionIps = (container, subscription = false) => {
     // Only static markup is inserted as HTML. All report values use textContent.
     container.innerHTML = `
     <form>
@@ -6,7 +6,7 @@ window.mountV2BoardConnectionIps = container => {
             <label class="col-6 col-lg-2">统计范围
                 <select name="days" class="form-control">
                     <option value="1">今日</option><option value="7">近 7 日</option>
-                    <option value="30">近 30 日</option><option value="">自定义日期</option>
+                    <option value="30" selected>近 30 日</option><option value="">自定义日期</option>
                 </select>
             </label>
             <label class="col-6 col-lg-2">地址类型
@@ -26,26 +26,33 @@ window.mountV2BoardConnectionIps = container => {
             <label class="col-12 col-sm-6">结束日期<input class="form-control" type="date" name="end" required></label>
         </fieldset>
         <div class="form-row">
-            <label class="col-12 col-lg-4">节点<input class="form-control" type="search" name="node" maxlength="255" placeholder="节点名称或 ID"></label>
+            ${subscription ? '<label class="col-12 col-lg-4">客户端 UA<input class="form-control" type="search" name="ua" maxlength="255" placeholder="客户端名称或版本"></label>' :
+                '<label class="col-12 col-lg-4">节点<input class="form-control" type="search" name="node" maxlength="255" placeholder="节点名称或 ID"></label>'}
             <label class="col-6 col-lg-3">归属地<input class="form-control" type="search" name="region" maxlength="100" placeholder="国家、省或城市"></label>
             <label class="col-6 col-lg-3">运营商 / ASN<input class="form-control" type="search" name="operator" maxlength="100" placeholder="移动或 AS4134"></label>
             <label class="col-12 col-lg-2">最少关联账户<input class="form-control" type="number" name="min_accounts" min="1" max="100000000" placeholder="不限"></label>
         </div>
+        ${subscription ? `<div class="form-row">
+            <label class="col-6 col-lg-4">订阅格式<input class="form-control" type="search" name="protocol" maxlength="64" placeholder="如 Singbox、ClashMeta"></label>
+            <label class="col-6 col-lg-3">最少拉取次数<input class="form-control" type="number" name="min_pulls" min="1" max="100000000" placeholder="不限"></label>
+        </div>` : ""}
         <div class="d-flex flex-wrap align-items-center mt-1 mb-3">
             <button type="submit" class="ant-btn ant-btn-primary mr-2">查询</button>
             <button type="button" class="ant-btn mr-2" data-reset>重置</button>
             <button type="button" class="ant-btn" data-refresh>刷新</button>
-            <small class="text-muted ml-2">按 IP 去重，每 5 分钟入库。账户数和节点数按筛选范围计算。</small>
+            <button type="button" class="ant-btn ml-2" data-compare title="按用户、统计范围和地址类型比对">IP 交叉分析</button>
+            <small class="text-muted ml-2">按 IP 去重，每 5 分钟入库。${subscription ? "仅统计符合筛选条件的成功拉取。" : "账户数和节点数按筛选范围计算。"}</small>
         </div>
     </form>
     <p role="status" class="text-muted mb-2"></p>
     <div class="ant-table ant-table-small">
         <div class="table-responsive">
-            <table class="w-100 text-nowrap" aria-label="连接 IP 记录">
+            <table class="w-100 text-nowrap" aria-label="${subscription ? "订阅" : "连接"} IP 记录">
                 <thead class="ant-table-thead"><tr>
                     <th>IP 地址</th><th>归属地</th><th>运营商 / ASN</th>
-                    <th data-sort="accounts">关联账户</th><th data-sort="nodes">使用节点</th>
-                    <th data-sort="reports">上报次数</th><th data-sort="first_seen">首次活跃</th><th data-sort="last_seen">最后活跃</th>
+                    <th data-sort="accounts">关联账户</th>${subscription ?
+                    '<th data-sort="agents">UA 种类</th><th data-sort="formats">格式种类</th><th data-sort="pulls">拉取次数</th><th data-sort="first_seen">首次拉取</th><th data-sort="last_seen">最后拉取</th>' :
+                    '<th data-sort="nodes">使用节点</th><th data-sort="reports">上报次数</th><th data-sort="first_seen">首次活跃</th><th data-sort="last_seen">最后活跃</th>'}
                 </tr></thead>
                 <tbody class="ant-table-tbody"></tbody>
             </table>
@@ -65,7 +72,7 @@ window.mountV2BoardConnectionIps = container => {
     const form = get("form"), fields = form.elements, body = get("tbody"), status = get('[role="status"]');
     const prev = get("[data-prev]"), next = get("[data-next]"), size = get("[data-size]");
     const url = (window.settings.host || location.origin).replace(/\/$/, "") + "/api/v1/" +
-        window.settings.secure_path.replace(/^\/+|\/+$/g, "") + "/connectionIp/fetch";
+        window.settings.secure_path.replace(/^\/+|\/+$/g, "") + (subscription ? "/subscribeIp/fetch" : "/connectionIp/fetch");
     const headers = Array.from(container.querySelectorAll("th[data-sort]"));
     let sort = "last_seen", direction = "desc", filters = {}, offsets = [0], nextOffset = null, request;
     const dates = get("[data-dates]");
@@ -86,7 +93,7 @@ window.mountV2BoardConnectionIps = container => {
     function message(text) {
         body.textContent = "";
         const cell = body.insertRow().insertCell();
-        cell.colSpan = 8;
+        cell.colSpan = subscription ? 9 : 8;
         cell.className = "text-center text-muted py-4";
         cell.textContent = text;
     }
@@ -100,7 +107,7 @@ window.mountV2BoardConnectionIps = container => {
             const row = body.insertRow();
             row.className = "ant-table-row";
             const values = [record.ip, record.location || "未知", [record.operator, record.asn].filter(Boolean).join(" · ") || "未知",
-                record.accounts, record.nodes, record.reports, format.format(record.first_seen * 1000), format.format(record.last_seen * 1000)];
+                record.accounts, ...(subscription ? [record.agents, record.formats, record.pulls] : [record.nodes, record.reports]), format.format(record.first_seen * 1000), format.format(record.last_seen * 1000)];
             values.forEach((value, index) => {
                 const cell = row.insertCell();
                 if (index !== 0 && index !== 3) {
@@ -112,7 +119,7 @@ window.mountV2BoardConnectionIps = container => {
                 link.className = "btn btn-link p-0";
                 link.title = "查看关联账户";
                 link.textContent = value;
-                link.onclick = () => window.openV2BoardIpAccounts(record.ip, {start: data.start, end: data.end});
+                link.onclick = () => window.openV2BoardIpAccounts(record.ip, {start: data.start, end: data.end}, subscription);
                 cell.appendChild(link);
             });
         }
@@ -122,7 +129,18 @@ window.mountV2BoardConnectionIps = container => {
             fields[key].max = data.today;
             if (!fields[key].value || dates.disabled) fields[key].value = data[key];
         }
-        status.textContent = data.start + " 至 " + data.end + " · " + data.timezone + " · 本页 " + data.records.length + " 个 IP" +
+        if (subscription && data.retention && fields.days.dataset.retention !== String(data.retention)) {
+            const select = fields.days, current = select.value, defaultDays = Math.min(30, data.retention);
+            select.dataset.retention = String(data.retention);
+            select.textContent = "";
+            for (const days of new Set([1, Math.min(7, data.retention), defaultDays, data.retention])) {
+                select.add(new Option(days === 1 ? "今日" : "近 " + days + " 日", String(days), days === defaultDays));
+            }
+            select.add(new Option("自定义日期", ""));
+            select.value = current ? String(Math.min(Number(current), data.retention)) : "";
+        }
+        status.textContent = (subscription && data.enabled === false ? "统计已关闭，仅显示历史记录 · " : "") +
+            data.start + " 至 " + data.end + " · " + data.timezone + " · 本页 " + data.records.length + " 个 IP" +
             (filters.region || filters.operator ? " · 本批检索 " + data.scanned + " 个 IP" : "");
         nextOffset = data.next;
         next.disabled = nextOffset == null;
@@ -172,11 +190,35 @@ window.mountV2BoardConnectionIps = container => {
         direction = "desc";
         search();
     };
+    get("[data-compare]").onclick = () => {
+        const account = fields.account.value.trim();
+        if (!account) {
+            fields.account.setCustomValidity("交叉分析需要用户 ID 或完整邮箱");
+            fields.account.reportValidity();
+            fields.account.setCustomValidity("");
+            return;
+        }
+        if (!form.reportValidity()) return;
+        const range = fields.days.value ? {days: Number(fields.days.value)} :
+            {start: fields.start.value, end: fields.end.value};
+        window.openIpComparison(account, range, fields.family.value);
+    };
     get("[data-refresh]").onclick = () => load(offsets);
     size.onchange = () => load([0]);
     prev.onclick = () => load(offsets.slice(0, -1));
     next.onclick = () => load(offsets.concat(nextOffset));
     search();
+    if (subscription) {
+        const cleanup = mountSubscriptionAnomalies(container, url.replace(/fetch$/, "anomalies"), id => {
+            form.reset();
+            fields.days.value = "1";
+            fields.account.value = id;
+            toggleDates();
+            search();
+            form.scrollIntoView({block: "center"});
+        });
+        return () => { cleanup(); if (request) request.abort(); };
+    }
     const cleanupOnline = mountOnlineIps(container, url.replace(/fetch$/, "online"));
     const cleanupStats = mountIpStatistics(container, url.replace(/fetch$/, "statistics"));
     return () => {
@@ -186,13 +228,13 @@ window.mountV2BoardConnectionIps = container => {
     };
 };
 
-window.openV2BoardIpAccounts = (ip, range) => {
+function createIpDialog(title) {
     const base = (window.settings.host || location.origin).replace(/\/$/, "") + "/api/v1/" +
         window.settings.secure_path.replace(/^\/+|\/+$/g, "") + "/";
     const dialog = document.createElement("dialog");
     dialog.className = "border-0 rounded shadow p-0";
     dialog.style.cssText = "width:820px;max-width:calc(100vw - 24px);max-height:85vh;overflow-wrap:anywhere;color:inherit";
-    dialog.setAttribute("aria-label", "IP 关联账户");
+    dialog.setAttribute("aria-label", title);
     function add(parent, tag, text, classes = "") {
         const item = document.createElement(tag);
         item.className = classes;
@@ -208,7 +250,7 @@ window.openV2BoardIpAccounts = (ip, range) => {
     }
     const header = add(dialog, "div", "", "d-flex align-items-center justify-content-between border-bottom p-3 bg-white");
     header.style.cssText = "position:sticky;top:0;z-index:1";
-    add(header, "strong", "关联账户 · " + ip, "mr-2");
+    add(header, "strong", title, "mr-2");
     const close = () => dialog.close();
     button(header, "关闭", close);
     const body = add(dialog, "div", "", "px-3 pb-3");
@@ -259,20 +301,29 @@ window.openV2BoardIpAccounts = (ip, range) => {
         add(bar, "span", page + " / " + pages, "mx-2");
         button(bar, "下一页", () => go(page + 1)).disabled = page >= pages;
     }
+    return {body, add, button, reset, load, pager};
+}
+
+window.openV2BoardIpAccounts = (ip, range, subscription = false, includeMapped = false) => {
+    const {body, add, button, reset, load, pager} = createIpDialog((subscription ? "订阅关联账户 · " : "关联账户 · ") + ip);
     function accounts(page) {
-        load("connectionIp/accounts", {ip, ...range, page}, ({data}) => {
+        if (includeMapped) range = {...range, include_mapped: 1};
+        load(subscription ? "subscribeIp/accounts" : "connectionIp/accounts", {ip, ...range, page}, ({data}) => {
             range = {start: data.start, end: data.end};
+            if (includeMapped) range.include_mapped = 1;
             const time = value => new Date(value * 1000).toLocaleString("zh-CN", {timeZone: data.timezone, hour12: false});
             function list() {
                 reset();
                 add(body, "div", data.start + " 至 " + data.end + " · 共 " + data.total + " 个账户", "mt-3 font-weight-bold");
-                add(body, "small", "列出该时段内所有节点的历史记录。共用 IP 不代表共用账户。", "text-muted");
+                add(body, "small", subscription ? "列出该时段内使用此 IP 成功拉取订阅的全部账户，不限 UA 和格式。共用 IP 不代表共用账户。" : "列出该时段内所有节点的历史记录。共用 IP 不代表共用账户。", "text-muted");
                 for (const row of data.records) {
                     const card = add(body, "div", "", "border-bottom py-2");
                     const user = row.account;
                     const label = "#" + row.user_id + " · " + (user ? user.email : "账户已删除");
                     add(card, "strong", label);
-                    add(card, "div", row.nodes + " 个节点 · 活跃 " + row.active_days + " 天 · 上报 " + row.reports + " 次");
+                    add(card, "div", subscription ?
+                        row.active_days + " 天 · " + row.pulls + " 次拉取 · " + row.agents + " 种 UA · " + row.formats + " 种格式" :
+                        row.nodes + " 个节点 · 活跃 " + row.active_days + " 天 · 上报 " + row.reports + " 次");
                     add(card, "div", "首次 " + time(row.first_seen) + " · 最近 " + time(row.last_seen), "text-muted");
                     if (!user) continue;
                     function heading(title) {
@@ -304,20 +355,28 @@ window.openV2BoardIpAccounts = (ip, range) => {
                         }, list);
                     }
                     function history(current) {
-                        load("user/ipHistory", {id: row.user_id, ip, days: 365, ...range, page: current}, result => {
-                            heading("连接历史（" + data.start + " 至 " + data.end + "）");
+                        const params = {id: row.user_id, ip, ...range, page: current};
+                        if (!subscription) params.days = 365;
+                        load(subscription ? "user/subscribeIpDetails" : "user/ipHistory", params, result => {
+                            heading((subscription ? "拉取历史（" : "连接历史（") + data.start + " 至 " + data.end + "）");
                             if (!result.data.records.length) add(body, "div", "暂无记录");
                             for (const record of result.data.records) {
-                                const key = record.node_type + ":" + record.node_id;
                                 const item = add(body, "div", "", "border-top py-2");
-                                add(item, "div", (result.data.nodes[key] || key) + " · 上报 " + record.report_count + " 次");
+                                if (subscription) {
+                                    add(item, "strong", record.record_date + " · " + (record.protocol || "格式未记录") + " · " + record.request_count + " 次");
+                                    add(item, "div", "UA　" + (record.user_agent || "未记录或未提供"));
+                                } else {
+                                    const key = record.node_type + ":" + record.node_id;
+                                    add(item, "div", (result.data.nodes[key] || key) + " · 上报 " + record.report_count + " 次");
+                                }
                                 add(item, "div", time(record.first_seen_at) + " 至 " + time(record.last_seen_at), "text-muted");
                             }
                             pager(result.data.page, result.data.pages, history);
                         }, list);
                     }
                     button(card, "订单", () => orders(1));
-                    button(card, "连接历史", () => history(1));
+                    button(card, "交叉分析", () => window.openIpComparison(row.user_id, range));
+                    button(card, subscription ? "拉取历史" : "连接历史", () => history(1));
                 }
                 pager(data.page, data.pages, accounts);
             }
@@ -563,9 +622,11 @@ function mountOnlineIps(container, url) {
 }
 
 window.describeIpScore = risk => {
-    const today = risk.today == null ? "历史记录不可用，仅统计在线情况" : "今日已入库 " + risk.today + " 个 IPv4";
+    const today = risk.today == null ? "连接历史不可用" : "今日已入库 " + risk.today + " 个 IPv4";
     const reasons = risk.reasons.map(item => item.label + " +" + item.points + " 分");
-    return ["当前在线 " + risk.online + " 个 IPv4", today, ...reasons].join(" · ");
+    const sub = risk.subscription;
+    const extra = sub ? ["今日订阅 " + sub.score + " 分（" + sub.ips + " 个 IPv4，" + sub.pulls + " 次拉取，" + sub.agents + " 种 UA）"] : [];
+    return ["当前在线 " + risk.online + " 个 IPv4", today, ...extra, ...reasons].join(" · ");
 };
 
 window.editIpRiskRules = async onSaved => {
@@ -582,7 +643,7 @@ window.editIpRiskRules = async onSaved => {
         <form style="display:none">
             <label><input name="enabled" type="checkbox"> 启用账户异常评分</label>
             <div data-inputs></div>
-            <small class="text-muted">评分仅统计 IPv4，地区评分合并今日已入库和当前在线的 IPv4 地址。每组取最高分，0 分表示该项不加分。总分上限 100 分。修改仅影响后续评分，不会自动封禁账户。</small>
+            <small class="text-muted">连接与订阅分别计算地区分，再合并计入账户总分。每组取最高分，0 分表示该项不加分。总分上限 100 分。修改仅影响后续评分，不会自动封禁账户。</small>
             <div class="mt-3 d-flex flex-wrap" style="gap:8px">
                 <button type="submit" class="ant-btn ant-btn-primary">保存规则</button>
                 <button type="button" class="ant-btn" data-default>恢复默认值</button>
@@ -619,21 +680,28 @@ window.editIpRiskRules = async onSaved => {
     function pair(left, right) {
         return '<div class="form-row">' + left + right + '</div>';
     }
-    const groups = [["live", "同时在线 IPv4"], ["today", "今日已入库 IPv4"]];
+    const groups = [["live", "同时在线 IPv4", 3], ["today", "今日已入库 IPv4", 3],
+        ["sub_ips", "今日订阅 IPv4 数", 2], ["sub_pulls", "今日成功拉取次数", 2], ["sub_agents", "今日订阅 UA 种类", 1]];
     let markup = "";
-    for (const [key, title] of groups) {
+    for (const [key, title, tiers] of groups) {
+        if (key === "sub_ips") {
+            markup += pair(input("city", "连接跨城市加分", 0, 100), "") +
+                pair(input("province", "连接跨省加分", 0, 100), input("country", "连接跨国家 / 地区加分", 0, 100)) +
+                '<hr><label><input name="sub_enabled" type="checkbox"> 启用订阅异常评分</label>' +
+                '<small class="d-block text-muted">仅计算今日已入库的成功拉取 IPv4。不同版本可能产生不同 UA，未记录及超限合并的 UA 不计入种类。</small>';
+        }
         markup += '<strong class="d-block my-2">' + title + '</strong>';
-        for (let i = 1; i <= 3; i++) {
-            markup += pair(input(key + i, "第 " + i + " 档起始数", 1, 10000), input(key + "_points" + i, "加分", 0, 100));
+        for (let i = 1; i <= tiers; i++) {
+            markup += pair(input(key + i, "第 " + i + " 档起始数", 1, key === "sub_agents" ? 32 : key === "sub_pulls" ? 100000000 : 10000), input(key + "_points" + i, "加分", 0, 100));
         }
     }
     form.querySelector("[data-inputs]").innerHTML = markup +
-        pair(input("city", "跨城市加分", 0, 100), "") +
-        pair(input("province", "跨省加分", 0, 100), input("country", "跨国家 / 地区加分", 0, 100)) +
+        pair(input("sub_city", "订阅跨城市加分", 0, 100), "") +
+        pair(input("sub_province", "订阅跨省加分", 0, 100), input("sub_country", "订阅跨国家 / 地区加分", 0, 100)) + "<hr>" +
         pair(input("medium", "中风险起分", 1, 99), input("high", "高风险起分", 2, 100));
     function fill(rules) {
         for (const [key, value] of Object.entries(rules)) {
-            if (key === "enabled") fields.enabled.checked = !!value;
+            if (fields[key].type === "checkbox") fields[key].checked = !!value;
             else fields[key].value = value;
         }
     }
@@ -653,10 +721,10 @@ window.editIpRiskRules = async onSaved => {
     form.onsubmit = async event => {
         event.preventDefault();
         if (close.disabled) return;
-        const values = {enabled: Number(fields.enabled.checked)};
-        for (const [key, value] of new FormData(form)) if (key !== "enabled") values[key] = Number(value);
-        for (const [key, title] of groups) {
-            for (let i = 1; i < 3; i++) {
+        const values = {enabled: Number(fields.enabled.checked), sub_enabled: Number(fields.sub_enabled.checked)};
+        for (const [key, value] of new FormData(form)) if (fields[key].type !== "checkbox") values[key] = Number(value);
+        for (const [key, title, tiers] of groups) {
+            for (let i = 1; i < tiers; i++) {
                 if (values[key + i] >= values[key + (i + 1)] || values[key + "_points" + i] > values[key + "_points" + (i + 1)]) {
                     status.textContent = title + " 各档数量须递增，分值不能逐档降低。";
                     return;
@@ -681,4 +749,150 @@ window.editIpRiskRules = async onSaved => {
             for (const field of fields) field.disabled = false;
         }
     };
+};
+
+function mountSubscriptionAnomalies(container, url, inspect) {
+    const panel = document.createElement("details");
+    panel.className = "border-bottom mb-3 pb-2";
+    panel.innerHTML = `
+        <summary class="font-weight-bold text-primary" style="cursor:pointer">今日订阅异常检测</summary>
+        <div class="d-flex align-items-center flex-wrap my-2" style="gap:8px">
+            <label class="mb-0">最低订阅分 <input class="ant-input" type="number" min="1" max="100" required value="1" style="width:82px"></label>
+            <button class="ant-btn" data-run>刷新检测</button>
+            <button class="ant-btn" data-rules>配置风险规则</button>
+        </div>
+        <small class="text-muted">全站今日已入库的成功拉取，仅统计 IPv4。此处显示订阅分，用户管理显示合并连接评分后的总分。仅供核查，不自动封禁。</small>
+        <div class="mt-2" aria-live="polite"></div>
+        <section style="overflow-wrap:anywhere"></section>
+        <button class="ant-btn mr-2 my-2" data-before>上一批</button>
+        <button class="ant-btn" data-after>下一批</button>`;
+    container.prepend(panel);
+    const get = selector => panel.querySelector(selector);
+    const minimum = get("input"), before = get("[data-before]"), after = get("[data-after]");
+    const status = get("[aria-live]"), list = get("section");
+    let request, pages = [0], next;
+    async function load(cursors) {
+        if (!minimum.reportValidity()) return;
+        if (request) request.abort();
+        const controller = request = new AbortController();
+        before.disabled = after.disabled = true;
+        list.textContent = "";
+        status.textContent = "正在检测…";
+        try {
+            const response = await fetch(url, {
+                method: "POST", signal: controller.signal, cache: "no-store",
+                headers: {Accept: "application/json", "Content-Type": "application/json", Authorization: localStorage.getItem("authorization") || ""},
+                body: JSON.stringify({minimum: minimum.value, after: cursors[cursors.length - 1]})
+            });
+            const result = await response.json();
+            if (controller.signal.aborted) return;
+            if (!response.ok || !result.data) throw new Error(result.message || "检测失败，请重试");
+            const data = result.data;
+            pages = cursors;
+            next = data.next;
+            status.textContent = !data.enabled ? "账户评分或订阅异常评分已关闭" :
+                data.date + (data.collecting ? "" : " · 已停止采集") + " · 本批匹配 " + data.records.length + " 个账户" +
+                (next == null ? "" : "，可继续检查下一批");
+            for (const row of data.records) {
+                const card = document.createElement("div");
+                card.className = "border-bottom py-2";
+                const title = document.createElement("strong");
+                title.textContent = "#" + row.id + " · " + row.email + " · 订阅 " + row.risk.score + " 分";
+                const counts = document.createElement("div");
+                counts.textContent = row.risk.ips + " 个 IPv4 · " + row.risk.pulls + " 次拉取 · " + row.risk.agents + " 种 UA";
+                const reasons = document.createElement("div");
+                reasons.className = "text-muted";
+                reasons.textContent = row.risk.reasons.map(item => item.label + " +" + item.points + " 分").join(" · ");
+                const button = document.createElement("button");
+                button.className = "btn btn-sm btn-light mt-1";
+                button.textContent = "查看今日拉取 IP";
+                button.onclick = () => inspect(row.id);
+                const compare = document.createElement("button");
+                compare.className = "btn btn-sm btn-light mt-1 ml-1";
+                compare.textContent = "交叉分析";
+                compare.onclick = () => window.openIpComparison(row.id, {days: 1});
+                card.append(title, counts, reasons, button, compare);
+                list.appendChild(card);
+            }
+            before.disabled = pages.length === 1;
+            after.disabled = next == null;
+        } catch (error) {
+            if (!controller.signal.aborted) status.textContent = error.message;
+        }
+    }
+    before.onclick = () => load(pages.slice(0, -1));
+    after.onclick = () => load(pages.concat(next));
+    get("[data-run]").onclick = minimum.onchange = () => load([0]);
+    get("[data-rules]").onclick = () => window.editIpRiskRules(() => load([0]));
+    panel.ontoggle = () => {
+        if (panel.open) load([0]);
+        else if (request) request.abort();
+    };
+    return () => {
+        panel.ontoggle = null;
+        if (request) request.abort();
+    };
+}
+
+window.openIpComparison = (account, range = {days: 30}, family = "") => {
+    const {body, add, button, load, pager} = createIpDialog("订阅与连接 IP 交叉分析");
+    const labels = {all: "全部", both: "两边都有", subscription: "仅拉取", connection: "仅连接", same_day: "同日都有"};
+    function select(parent, text, action, active) {
+        const item = button(parent, text, action);
+        if (active) item.classList.replace("btn-light", "btn-primary");
+        item.setAttribute("aria-pressed", String(active));
+    }
+    function show(mode = "all", page = 1) {
+        const params = {account: String(account), ...range, mode, page};
+        if (family) params.family = family;
+        load("subscribeIp/compare", params, ({data}) => {
+            account = data.account.id;
+            const counts = data.counts;
+            const pulls = counts.both + counts.subscription, connections = counts.both + counts.connection;
+            const percent = total => total ? (100 * counts.both / total).toFixed(1) + "%" : "—";
+            const time = value => new Date(value * 1000).toLocaleString("zh-CN", {timeZone: data.timezone, hour12: false});
+            add(body, "strong", "#" + account + " · " + data.account.email, "d-block mt-3");
+            add(body, "div", data.start + " 至 " + data.end + " · " + data.timezone +
+                (data.clipped ? " · 已按两边共同保存期限缩短" : ""), "text-muted");
+            const dates = add(body, "div", "", "mt-1");
+            for (const days of new Set([1, Math.min(7, data.retention), Math.min(30, data.retention), data.retention])) {
+                select(dates, days === 1 ? "今日" : "近 " + days + " 日", () => {
+                    range = {days};
+                    show();
+                }, range.days != null && Math.min(range.days, data.retention) === days);
+            }
+            const families = add(body, "div", "");
+            for (const [key, label] of [["", "全部地址"], ["4", "IPv4"], ["6", "IPv6"]]) {
+                select(families, label, () => { family = key; show(); }, family === key);
+            }
+            if (!data.collecting) add(body, "div", "订阅 IP 采集已关闭，仅比对已入库记录。", "text-warning");
+            add(body, "div", "订阅 IP " + pulls + " 个，其中 " + percent(pulls) + " 有连接记录", "mt-2");
+            add(body, "div", "连接 IP " + connections + " 个，其中 " + percent(connections) + " 有订阅记录");
+            add(body, "small", "仅按此账户、日期和地址类型比对已入库记录。同日都有指同一 IP 在同一自然日出现过两类记录，不代表同时发生。网络切换、代理及采集时间差都可能影响结果。", "text-muted d-block my-2");
+            const tabs = add(body, "div", "");
+            for (const [key, label] of Object.entries(labels)) {
+                select(tabs, label + " · " + counts[key], () => show(key), data.mode === key);
+            }
+            if (!data.records.length) add(body, "div", "当前分类暂无记录", "text-center text-muted py-3");
+            for (const row of data.records) {
+                const card = add(body, "div", "", "border-top py-2");
+                const kind = !Number(row.pulls) ? "connection" : !Number(row.reports) ? "subscription" : "both";
+                add(card, "strong", row.ip);
+                add(card, "span", labels[kind] + (kind === "both" ? " · 同日 " + row.shared_days + " 天" : ""), "badge badge-light ml-2");
+                const info = data.info[row.ip] || {};
+                add(card, "div", [info.country, info.province, info.city, info.operator, info.asn].filter(Boolean).join(" · ") || "归属地未知", "text-muted");
+                const period = {start: data.start, end: data.end};
+                if (Number(row.pulls)) {
+                    add(card, "div", "成功拉取 " + row.pulls + " 次 · " + time(row.pull_first) + " 至 " + time(row.pull_last));
+                }
+                if (Number(row.reports)) {
+                    add(card, "div", "节点上报 " + row.reports + " 次 · " + time(row.node_first) + " 至 " + time(row.node_last));
+                }
+                if (Number(row.pulls)) button(card, "订阅关联账户", () => window.openV2BoardIpAccounts(row.ip, period, true));
+                if (Number(row.reports)) button(card, "连接关联账户", () => window.openV2BoardIpAccounts(row.ip, period, false, true));
+            }
+            pager(data.page, data.pages, n => show(mode, n));
+        });
+    }
+    show();
 };

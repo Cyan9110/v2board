@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\V1\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Services\SubscribeIpBuffer;
 use App\Http\Requests\Admin\ConfigSave;
 use App\Jobs\SendEmailJob;
 use App\Models\User;
@@ -122,6 +123,11 @@ class ConfigController extends Controller
                 'show_info_to_server_enable' => (int)config('v2board.show_info_to_server_enable', 0),
                 'show_subscribe_method' => (int)config('v2board.show_subscribe_method', 0),
                 'show_subscribe_expire' => (int)config('v2board.show_subscribe_expire', 5),
+                'subscribe_ip_enabled' => (int)SubscribeIpBuffer::enabled(),
+                'subscribe_ip_retention_days' => SubscribeIpBuffer::retentionDays(),
+                'subscribe_ip_record_ua' => (int)config('v2board.subscribe_ip_record_ua', 1),
+                'subscribe_ip_record_protocol' => (int)config('v2board.subscribe_ip_record_protocol', 1),
+                'subscribe_ip_auto_prune' => (int)SubscribeIpBuffer::autoPrune(),
                 'subscribe_manual_minutes' => (int)config('v2board.subscribe_manual_minutes', SubscribeAccessService::DEFAULT_MINUTES),
                 'subscribe_manual_user_agent' => config('v2board.subscribe_manual_user_agent', SubscribeAccessService::DEFAULT_USER_AGENT),
             ],

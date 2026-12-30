@@ -27,12 +27,20 @@ class AuthService
             'session' => $guid,
             'exp' => time() + 60 * 24 * 60 * 60,
         ], config('app.key'), 'HS256');
-        self::addSession($this->user->id, $guid, [
-            'ip' => $request->ip(),
-            'login_at' => time(),
+        $ip = RiskControlService::normalizeIp($request->ip());
+        $loginAt = time();
+        $stored = self::addSession($this->user->id, $guid, [
+            'ip' => $ip,
+            'login_at' => $loginAt,
             'ua' => $request->userAgent(),
             'auth_data' => $authData
         ]);
+        if ($stored) {
+            User::whereKey($this->user->id)->toBase()->update([
+                'last_login_at' => $loginAt,
+                'last_login_ip' => $ip,
+            ]);
+        }
         return [
             'token' => $this->user->token,
             'is_admin' => $this->user->is_admin,

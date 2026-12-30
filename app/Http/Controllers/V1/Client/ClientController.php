@@ -98,6 +98,9 @@ class ClientController extends Controller
 
             $protocol = $protocol ?? General::class;
             $subscription = (new $protocol($user, $servers))->handle();
+            if ($request->isMethod('GET') && !empty($servers) && $user->u + $user->d < $user->transfer_enable) {
+                $request->attributes->set('subscription_delivery', [(int)$user->id, class_basename($protocol)]);
+            }
             if (!$manualAccess) {
                 return $subscription;
             }
