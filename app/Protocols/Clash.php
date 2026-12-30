@@ -8,6 +8,24 @@ use Symfony\Component\Yaml\Yaml;
 class Clash
 {
     public $flag = 'clash';
+
+    public static function dumpConfig(array $config): string
+    {
+        return Yaml::dump(self::orderedConfig($config), 2, 4, Yaml::DUMP_EMPTY_ARRAY_AS_SEQUENCE);
+    }
+
+    public static function orderedConfig(array $config): array
+    {
+        // Reinsert only these top-level keys, preserving template and list order.
+        foreach (['proxy-groups', 'proxies'] as $key) {
+            if (!array_key_exists($key, $config)) continue;
+            $value = $config[$key];
+            unset($config[$key]);
+            $config[$key] = $value;
+        }
+        return $config;
+    }
+
     private $servers;
     private $user;
 
@@ -94,7 +112,7 @@ class Clash
         //    array_unshift($config['rules'], "DOMAIN,{$subsDomain},DIRECT");
         //}
 
-        $yaml = Yaml::dump($config, 2, 4, Yaml::DUMP_EMPTY_ARRAY_AS_SEQUENCE);
+        $yaml = self::dumpConfig($config);
         $yaml = str_replace('$app_name', config('v2board.app_name', 'V2Board'), $yaml);
         return $yaml;
     }
