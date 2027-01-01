@@ -242,9 +242,9 @@ class Surge
 
     public static function buildAnyTLS($password, $server)
     {
-        $tlsSettings = $server['tls_settings'] ?? [];
-        $allowInsecure = ($server['insecure'] ?? ($tlsSettings['allow_insecure'] ?? 0)) == 1 ? 'true' : 'false';
-        $sni = $server['server_name'] ?? ($tlsSettings['server_name'] ?? '');
+        $tlsSettings = Helper::anyTlsSettings($server);
+        $allowInsecure = $tlsSettings['allow_insecure'] ? 'true' : 'false';
+        $sni = $tlsSettings['server_name'];
 
         $config = [
             "{$server['name']}=anytls",

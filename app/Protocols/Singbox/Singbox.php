@@ -358,63 +358,38 @@ class Singbox
 
     protected function buildAnyTLS($password, $server)
     {
-        $array = [];
-        $array['tag'] = $server['name'];
-        $array['type'] = 'anytls';
-        $array['server'] = $server['host'];
-        $array['server_port'] = $server['port'];
-        $array['password'] = $password;
-        $array['domain_resolver'] = 'local';
-
-        $tlsSettings = $server['tls_settings'] ?? [];
-        $tlsConfig = [
+        $settings = Helper::anyTlsSettings($server);
+        $tls = [
             'enabled' => true,
-            'insecure' => ($server['insecure'] ?? ($tlsSettings['allow_insecure'] ?? 0)) == 1 ? true : false,
-            'alpn' => [
-                'h2',
-                'http/1.1',
-            ],
-            'server_name' => $server['server_name'] ?? ($tlsSettings['server_name'] ?? '')
+            'insecure' => $settings['allow_insecure'],
+            'server_name' => $settings['server_name'],
+            'alpn' => ['h2', 'http/1.1'],
         ];
-        if ($server['tls_settings']) {
-            if ($server['tls'] == 2) {
-                $tlsConfig['reality'] = [
-                    'enabled' => true,
-                    'public_key' => $tlsSettings['public_key'],
-                    'short_id' => $tlsSettings['short_id']
-                ];
-            }
-            $tlsConfig['utls'] = [
-                "enabled" => true,
-                "fingerprint" => $tlsSettings['fingerprint'] ?? 'chrome'
+        $reality = (int)($server['tls'] ?? 1) === 2;
+        if ($reality) {
+            $tls['reality'] = [
+                'enabled' => true,
+                'public_key' => $settings['public_key'] ?? '',
+                'short_id' => $settings['short_id'] ?? '',
             ];
         }
-        $array['tls'] = $tlsConfig;
+        if ($reality || !empty($settings['fingerprint'])) {
+            $tls['utls'] = [
+                'enabled' => true,
+                'fingerprint' => ($settings['fingerprint'] ?? '') ?: 'chrome',
+            ];
+        }
 
-        if ($server['network'] === 'tcp') {
-            $tcpSettings = $server['network_settings'];
-            if (isset($tcpSettings['header']['type']) && $tcpSettings['header']['type'] == 'http') $array['transport']['type'] = $tcpSettings['header']['type'];
-            if (isset($tcpSettings['header']['request']['headers']['Host'])) $array['transport']['host'] = $tcpSettings['header']['request']['headers']['Host'];
-            if (isset($tcpSettings['header']['request']['path'][0])) $array['transport']['path'] = $tcpSettings['header']['request']['path'][0];
-        }
-        if ($server['network'] === 'ws') {
-            $array['transport']['type'] ='ws';
-            if ($server['network_settings']) {
-                $wsSettings = $server['network_settings'];
-                if (isset($wsSettings['path']) && !empty($wsSettings['path'])) $array['transport']['path'] = $wsSettings['path'];
-                if (isset($wsSettings['headers']['Host']) && !empty($wsSettings['headers']['Host'])) $array['transport']['headers'] = ['Host' => array($wsSettings['headers']['Host'])];
-                $array['transport']['max_early_data'] = 2048;
-                $array['transport']['early_data_header_name'] = 'Sec-WebSocket-Protocol';
-            }
-        }
-        if ($server['network'] === 'grpc') {
-            $array['transport']['type'] ='grpc';
-            if ($server['network_settings']) {
-                $grpcSettings = $server['network_settings'];
-                if (isset($grpcSettings['serviceName'])) $array['transport']['service_name'] = $grpcSettings['serviceName'];
-            }
-        }
-        return $array;
+        // AnyTLS has its own stream framing, not a V2Ray transport.
+        return [
+            'tag' => $server['name'],
+            'type' => 'anytls',
+            'server' => $server['host'],
+            'server_port' => (int)$server['port'],
+            'password' => $password,
+            'domain_resolver' => 'local',
+            'tls' => $tls,
+        ];
     }
 
     protected function buildHysteria($password, $server, $user)

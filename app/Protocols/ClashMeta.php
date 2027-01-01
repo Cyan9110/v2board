@@ -412,22 +412,21 @@ class ClashMeta
 
     public static function buildAnyTLS($password, $server)
     {
+        $settings = Helper::anyTlsSettings($server);
         $array = [
             'name' => $server['name'],
             'type' => 'anytls',
             'server' => $server['host'],
-            'port' => $server['port'],
+            'port' => (int)$server['port'],
             'password' => $password,
-            'client-fingerprint' => 'chrome',
             'udp' => true,
-            'alpn' => [
-                'h2',
-                'http/1.1',
-            ],
+            'client-fingerprint' => ($settings['fingerprint'] ?? '') ?: 'chrome',
+            'skip-cert-verify' => $settings['allow_insecure'],
         ];
-        $tlsSettings = $server['tls_settings'] ?? [];
-        $array['sni'] = $server['server_name'] ?? ($tlsSettings['server_name'] ?? '');
-        $array['skip-cert-verify'] = ($server['insecure'] ?? ($tlsSettings['allow_insecure'] ?? 0)) == 1 ? true : false;
+        if ($settings['server_name'] !== '') {
+            $array['sni'] = $settings['server_name'];
+        }
+        $array['alpn'] = ['h2', 'http/1.1'];
         return $array;
     }
 

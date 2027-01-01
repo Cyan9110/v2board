@@ -40,7 +40,7 @@ class Shadowrocket
 
     public static function buildVmess($uuid, $server)
     {
-        $userinfo = base64_encode('auto:' . $uuid . '@' . $server['host'] . ':' . $server['port']);
+        $userinfo = base64_encode('auto:' . $uuid . '@' . Helper::formatHost($server['host']) . ':' . $server['port']);
         $config = [
             'tfo' => 1,
             'remark' => $server['name'],

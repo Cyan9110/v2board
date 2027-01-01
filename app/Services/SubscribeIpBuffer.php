@@ -62,16 +62,22 @@ redis.call('EXPIRE', KEYS[1], 172800)
 return 1
 LUA;
 
-    public function record(int $uid, string $ip, string $ua, string $protocol, int $time): void
+    public function record(int $uid, string $ip, string $ua, string $protocol, int $time, ?array $delivery = null): void
     {
         if (!self::enabled() || $uid < 1 || !filter_var($ip, FILTER_VALIDATE_IP)) return;
         if (!config('v2board.subscribe_ip_record_ua', 1)) $ua = '';
-        if (!config('v2board.subscribe_ip_record_protocol', 1)) $protocol = '';
+        if (!config('v2board.subscribe_ip_record_protocol', 1)) {
+            $protocol = '';
+            $delivery = null;
+        }
         $date = date('Y-m-d', $time);
         $ua = mb_strcut(mb_scrub($ua, 'UTF-8'), 0, 255, 'UTF-8');
         $ua = trim(preg_replace('/[\x00-\x1f\x7f]/', ' ', $ua));
-        $field = json_encode([$date, $uid, $ip, $protocol, $ua], JSON_THROW_ON_ERROR);
-        $overflow = $ua === '' ? $field : json_encode([$date, $uid, $ip, $protocol, self::OVERFLOW_UA], JSON_THROW_ON_ERROR);
+        $parts = [$date, $uid, $ip, $protocol, $ua];
+        if ($delivery !== null) $parts[] = $delivery;
+        $field = json_encode($parts, JSON_THROW_ON_ERROR);
+        $parts[4] = self::OVERFLOW_UA;
+        $overflow = $ua === '' ? $field : json_encode($parts, JSON_THROW_ON_ERROR);
         $uaKey = "v2board:{subscribe-ip}:ua:{$date}:{$uid}";
         if (!Redis::eval(self::RECORD, 2, self::ACTIVE, $uaKey, $time, $field, hash('sha256', $ua), self::UA_LIMIT, $overflow)) {
             throw new RuntimeException('Subscription IP buffer write failed');
@@ -86,10 +92,14 @@ LUA;
             $rows = [];
             for ($i = 0; $i < count($items); $i += 2) {
                 if ($items[$i] === '_batch') continue;
-                [$date, $uid, $ip, $protocol, $ua] = json_decode($items[$i], true, 8, JSON_THROW_ON_ERROR);
+                $parts = json_decode($items[$i], true, 8, JSON_THROW_ON_ERROR);
+                [$date, $uid, $ip, $protocol, $ua] = $parts;
+                // Pre-migration Redis fields contain five values and no snapshot.
+                $delivery = isset($parts[5]) ? json_encode($parts[5], JSON_THROW_ON_ERROR) : null;
                 if ($cutoff !== null && $date < $cutoff) continue;
                 [$first, $last, $count] = explode(':', $items[$i + 1]);
-                $rows[] = [$date, $uid, $ip, $protocol, $ua, hash('sha256', $ua), $first, $last, $count, $batch];
+                $rows[] = [$date, $uid, $ip, $protocol, $ua, hash('sha256', $ua), $first, $last, $count, $batch,
+                    $delivery, $delivery === null ? '' : hash('sha256', $delivery)];
             }
             foreach (array_chunk($rows, self::BATCH_SIZE) as $chunk) {
                 $this->persist($chunk);
@@ -106,10 +116,10 @@ LUA;
 
     protected function persist(array $rows): void
     {
-        $values = implode(',', array_fill(0, count($rows), '(?,?,?,?,?,?,?,?,?,?)'));
+        $values = implode(',', array_fill(0, count($rows), '(?,?,?,?,?,?,?,?,?,?,?,?)'));
         // MySQL evaluates assignments left to right. Update the retry marker last.
         $sql = 'INSERT INTO v2_user_subscribe_ip_log
-            (record_date,user_id,ip,protocol,user_agent,ua_hash,first_seen_at,last_seen_at,request_count,last_batch)
+            (record_date,user_id,ip,protocol,user_agent,ua_hash,first_seen_at,last_seen_at,request_count,last_batch,delivery,delivery_hash)
             VALUES ' . $values . ' ON DUPLICATE KEY UPDATE
             first_seen_at = LEAST(first_seen_at, VALUES(first_seen_at)),
             last_seen_at = GREATEST(last_seen_at, VALUES(last_seen_at)),

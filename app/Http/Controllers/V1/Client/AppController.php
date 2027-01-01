@@ -4,6 +4,8 @@ namespace App\Http\Controllers\V1\Client;
 
 use App\Http\Controllers\Controller;
 use App\Services\ServerService;
+use App\Services\SubscribeFormatService;
+use App\Services\SubscribeProtocolService;
 use App\Services\UserService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
@@ -18,7 +20,11 @@ class AppController extends Controller
         $userService = new UserService();
         if ($userService->isAvailable($user)) {
             $serverService = new ServerService();
-            $servers = $serverService->getAvailableServers($user);
+            $servers = (new SubscribeProtocolService())->filter(
+                $serverService->getAvailableServers($user),
+                $request->userAgent(),
+                SubscribeFormatService::APP_YAML
+            );
         }
         $defaultConfig = base_path() . '/resources/rules/app.clash.yaml';
         $customConfig = base_path() . '/resources/rules/custom.app.clash.yaml';
@@ -30,7 +36,11 @@ class AppController extends Controller
         $proxy = [];
         $proxies = [];
 
+        $filterEnabled = SubscribeProtocolService::enabled();
         foreach ($servers as $item) {
+            if ($item['type'] === 'v2node' && $filterEnabled) {
+                $item['type'] = $item['protocol'];
+            }
             if ($item['type'] === 'shadowsocks'
                 && in_array($item['cipher'], [
                     'aes-128-gcm',
@@ -45,6 +55,10 @@ class AppController extends Controller
             if ($item['type'] === 'vmess') {
                 array_push($proxy, \App\Protocols\Clash::buildVmess($user['uuid'], $item));
                 array_push($proxies, $item['name']);
+            }
+            if ($filterEnabled && $item['type'] === 'anytls') {
+                $proxy[] = \App\Protocols\Clash::buildAnyTLS($user['uuid'], $item);
+                $proxies[] = $item['name'];
             }
             if ($item['type'] === 'trojan') {
                 array_push($proxy, \App\Protocols\Clash::buildTrojan($user['uuid'], $item));

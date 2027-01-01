@@ -1,3 +1,14 @@
+window.v2BoardDeliveryHistory = delivery => {
+    let rule = "未记录";
+    if (delivery) {
+        rule = !delivery.enabled ? "协议规则未开启" : delivery.rule_id == null ? "默认协议" :
+            delivery.rule_name + "（ID " + delivery.rule_id + "）";
+        if (delivery.fallback) rule += " · 已回退默认协议";
+    }
+    const protocols = delivery?.protocols?.join("、") || "未记录";
+    return ["命中规则　" + rule, "下发协议　" + protocols];
+};
+
 window.mountV2BoardConnectionIps = (container, subscription = false) => {
     // Only static markup is inserted as HTML. All report values use textContent.
     container.innerHTML = `
@@ -364,6 +375,9 @@ window.openV2BoardIpAccounts = (ip, range, subscription = false, includeMapped =
                                 const item = add(body, "div", "", "border-top py-2");
                                 if (subscription) {
                                     add(item, "strong", record.record_date + " · " + (record.protocol || "格式未记录") + " · " + record.request_count + " 次");
+                                    for (const text of window.v2BoardDeliveryHistory(record.delivery)) {
+                                        add(item, "div", text).style.overflowWrap = "anywhere";
+                                    }
                                     add(item, "div", "UA　" + (record.user_agent || "未记录或未提供"));
                                 } else {
                                     const key = record.node_type + ":" + record.node_id;

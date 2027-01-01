@@ -17,6 +17,12 @@ class AdminRoute
             $router->post('/risk/delete', 'V1\\Admin\\RiskController@delete');
             $router->post('/risk/rules', 'V1\\Admin\\RiskController@saveRules');
             $router->post('/risk/test', 'V1\\Admin\\RiskController@testRules');
+            $router->get('/subscribeProtocolRule/fetch', 'V1\\Admin\\SubscribeProtocolRuleController@fetch');
+            $router->post('/subscribeProtocolRule/preview', 'V1\\Admin\\SubscribeProtocolRuleController@preview');
+            $router->post('/subscribeProtocolRule/save', 'V1\\Admin\\SubscribeProtocolRuleController@save');
+            $router->post('/subscribeProtocolRule/toggle', 'V1\\Admin\\SubscribeProtocolRuleController@toggle');
+            $router->post('/subscribeProtocolRule/drop', 'V1\\Admin\\SubscribeProtocolRuleController@drop');
+            $router->post('/subscribeProtocolRule/sort', 'V1\\Admin\\SubscribeProtocolRuleController@sort');
             // Config
             $router->get ('/config/fetch', 'V1\\Admin\\ConfigController@fetch');
             $router->post('/config/save', 'V1\\Admin\\ConfigController@save');

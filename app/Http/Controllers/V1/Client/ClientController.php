@@ -7,10 +7,11 @@ use App\Protocols\Clash;
 use App\Protocols\ClashMeta;
 use App\Protocols\ClashNyanpasu;
 use App\Protocols\ClashVerge;
-use App\Protocols\General;
+use App\Services\SubscribeFormatService;
 use App\Protocols\Singbox\Singbox;
 use App\Protocols\Singbox\SingboxOld;
 use App\Services\ServerService;
+use App\Services\SubscribeProtocolService;
 use App\Services\SubscribeAccessService;
 use App\Services\UserService;
 use App\Utils\Helper;
@@ -21,9 +22,9 @@ class ClientController extends Controller
 {
     public function subscribe(Request $request)
     {
-        $flag = $request->input('flag')
-            ?? ($_SERVER['HTTP_USER_AGENT'] ?? '');
-        $flag = strtolower($flag);
+        $ua = (string)$request->userAgent();
+        $flag = $request->input('flag') ?? $ua;
+        $flag = is_string($flag) ? $flag : $ua;
         $user = $request->user;
         // account not expired and is not banned.
         $userService = new UserService();
@@ -35,30 +36,12 @@ class ClientController extends Controller
         }
         if ($available) {
             $serverService = new ServerService();
-            $servers = $serverService->getAvailableServers($user);
-            $protocol = null;
-            if ($flag) {
-                if (!strpos($flag, 'sing')) {
-                    $this->setSubscribeInfoToServers($servers, $user);
-                    foreach (array_reverse(glob(app_path('Protocols') . '/*.php')) as $file) {
-                        $file = 'App\\Protocols\\' . basename($file, '.php');
-                        if (strpos($flag, get_class_vars($file)['flag']) !== false) {
-                            $protocol = $file;
-                            break;
-                        }
-                    }
-                }
-                if ($protocol === null && strpos($flag, 'sing') !== false) {
-                    $version = null;
-                    if (preg_match('/sing-box\s+([0-9.]+)/i', $flag, $matches)) {
-                        $version = $matches[1];
-                    }
-                    if (!is_null($version) && $version >= '1.12.0') {
-                        $protocol = Singbox::class;
-                    } else {
-                        $protocol = SingboxOld::class;
-                    }
-                }
+            $protocol = SubscribeFormatService::resolve($flag, $ua);
+            [$servers, $delivery] = (new SubscribeProtocolService())->delivery(
+                $serverService->getAvailableServers($user), $ua, $protocol
+            );
+            if ($flag !== '' && !in_array($protocol, [Singbox::class, SingboxOld::class], true)) {
+                $this->setSubscribeInfoToServers($servers, $user);
             }
 
             $allowInsecureWithoutPin = in_array($protocol, [
@@ -96,10 +79,9 @@ class ClientController extends Controller
                 }
             }
 
-            $protocol = $protocol ?? General::class;
             $subscription = (new $protocol($user, $servers))->handle();
-            if ($request->isMethod('GET') && !empty($servers) && $user->u + $user->d < $user->transfer_enable) {
-                $request->attributes->set('subscription_delivery', [(int)$user->id, class_basename($protocol)]);
+            if ($request->isMethod('GET') && !empty($delivery['protocols']) && $user->u + $user->d < $user->transfer_enable) {
+                $request->attributes->set('subscription_delivery', [(int)$user->id, class_basename($protocol), $delivery]);
             }
             if (!$manualAccess) {
                 return $subscription;

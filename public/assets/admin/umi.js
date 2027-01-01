@@ -6063,10 +6063,47 @@
                     title: "免开启的账号",
                     description: "每行一个邮箱或用户 ID。保存后，账号更换订阅 Token 仍可免开启。"
                 }, window.renderV2BoardSubscribeExemptAccounts(f.a))) : "",
+                f.a.createElement(m, {
+                    title: "协议下发规则",
+                    description: "开启后仅下发用户有权访问且符合默认协议的节点。关闭后恢复原有下发方式。"
+                }, f.a.createElement(l["a"], {
+                    checked: Number(r.subscribe_protocol_enabled) === 1,
+                    onChange: enabled => this.set("subscribe", "subscribe_protocol_enabled", enabled ? 1 : 0)
+                })),
+                f.a.createElement(m, {
+                    title: "默认下发协议",
+                    description: "可多选，至少保留一种。请先确认对应节点已部署且客户端支持所选协议。"
+                }, f.a.createElement("div", {className: "d-flex flex-wrap"},
+                    ["Shadowsocks", "VMess", "VLESS", "Trojan", "AnyTLS", "TUIC", "Hysteria", "Hysteria2"].map(label => {
+                        const key = label.toLowerCase(), selected = r.subscribe_default_protocols || ["trojan"];
+                        const checked = selected.includes(key);
+                        return f.a.createElement("label", {key, className: "mr-3 mb-1"},
+                            f.a.createElement("input", {
+                                type: "checkbox", checked, disabled: checked && selected.length === 1,
+                                onChange: () => this.set("subscribe", "subscribe_default_protocols",
+                                    checked ? selected.filter(value => value !== key) : selected.concat(key))
+                            }), " " + label);
+                    })
+                )),
+                f.a.createElement(m, {
+                    title: "节点协议名称显示",
+                    description: "开启协议下发规则后生效。按实际下发的节点判断，重名时自动追加序号，不修改原节点名称。"
+                }, f.a.createElement("select", {
+                    className: "form-control",
+                    "aria-label": "节点协议名称显示",
+                    value: r.subscribe_protocol_name_mode || "duplicate",
+                    onChange: e => this.set("subscribe", "subscribe_protocol_name_mode", e.target.value)
+                }, [
+                    ["none", "不显示协议"],
+                    ["duplicate", "仅节点重名时显示"],
+                    ["multiple", "下发多种协议时显示"],
+                    ["always", "始终显示"]
+                ].map(([value, text]) => f.a.createElement("option", {key: value, value}, text)))),
+                window.renderV2BoardProtocolRules(f.a, Number(r.subscribe_protocol_enabled) === 1, r.subscribe_default_protocols),
                 ...[
                     ["subscribe_ip_enabled", "订阅 IP 统计", "仅统计成功拉取。关闭后停止采集，已缓冲的记录仍会入库。"],
                     ["subscribe_ip_record_ua", "记录订阅客户端 UA", "关闭后新记录不保存客户端 UA，已有记录不变。"],
-                    ["subscribe_ip_record_protocol", "记录订阅格式", "关闭后新记录不保存下发格式，已有记录不变。"],
+                    ["subscribe_ip_record_protocol", "记录订阅格式及下发信息", "关闭后新记录不保存订阅格式、命中规则及下发协议，已有记录不变。"],
                     ["subscribe_ip_auto_prune", "自动清理订阅 IP 记录", "每天 00:05 按面板时区清理超期记录。关闭后仍限制查询范围，重新开启后将清理超期记录。"]
                 ].map(([key, title, description]) => f.a.createElement(m, {
                     key, title, description
@@ -70965,11 +71002,13 @@
                             el("strong", {className: "d-block"}, n === 1 ? "今日" : "近 " + n + " 日"),
                             list.summary[n].ips + " 个 IP · " + list.summary[n].pulls + " 次"))),
                     el("small", {className: "d-block text-muted my-2"}, data.start + " 至 " + data.end + " · " + data.timezone +
-                        (row ? " · 按日期、UA 和格式汇总" : " · 每 5 分钟入库")),
+                        (row ? " · 按日期、UA、格式、命中规则和下发协议汇总" : " · 每 5 分钟入库")),
                     el("div", {key: [days, row && row.ip, date, data.page].join("|"), style: {maxHeight: "38vh", overflowY: "auto"}},
                         !data.records.length ? "暂无成功拉取记录" : data.records.map((item, index) =>
                             row ? el("div", {key: index, className: "py-2 border-bottom"},
                                 el("strong", null, item.record_date + " · " + (item.protocol || "格式未记录") + " · " + item.request_count + " 次"),
+                                ...window.v2BoardDeliveryHistory(item.delivery).map((text, i) =>
+                                    el("div", {key: i, style: {overflowWrap: "anywhere"}}, text)),
                                 el("div", null, "UA　" + (item.user_agent || "未记录或未提供")),
                                 times(item.first_seen_at, item.last_seen_at))
                             : el("div", {key: item.ip, className: "py-2 border-bottom"},
@@ -82898,7 +82937,7 @@
                         tab: "订阅规则",
                         key: "rules",
                         forceRender: true
-                    }, i.a.createElement("div", { "data-risk-rules": "" }))),
+                    }, window.renderV2BoardProtocolRules(i.a), i.a.createElement("div", { "data-risk-rules": "" }))),
                     i.a.createElement("div", { "data-risk-overlay": "" })));
                 }
             }

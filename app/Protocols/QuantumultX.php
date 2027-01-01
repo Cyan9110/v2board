@@ -89,7 +89,7 @@ class QuantumultX
 
         // 配置生成
         $config = [
-            "shadowsocks={$server['host']}:{$server['port']}",
+            "shadowsocks=" . Helper::formatHost($server['host']) . ":{$server['port']}",
             "method={$server['cipher']}",
             "password={$password}",
         ];
@@ -141,7 +141,7 @@ class QuantumultX
 
         // 配置生成
         $config = [
-            "vmess={$server['host']}:{$server['port']}",
+            "vmess=" . Helper::formatHost($server['host']) . ":{$server['port']}",
             'method=chacha20-poly1305',
             "password={$uuid}",
             'fast-open=true',
@@ -225,7 +225,7 @@ class QuantumultX
     {
         // 配置生成
         $config = [
-            "vless={$server['host']}:{$server['port']}",
+            "vless=" . Helper::formatHost($server['host']) . ":{$server['port']}",
             'method=none',
             "password={$uuid}",
             'udp-relay=true',
@@ -330,7 +330,7 @@ class QuantumultX
 
         // 配置生成
         $config = [
-            "trojan={$server['host']}:{$server['port']}",
+            "trojan=" . Helper::formatHost($server['host']) . ":{$server['port']}",
             "password={$password}",
             'fast-open=true',
             'udp-relay=true',
@@ -383,27 +383,20 @@ class QuantumultX
     // anytls=example.com:443, password=pwd, over-tls=true, tls-host=apple.com, reality-base64-pubkey=..., reality-hex-shortid=..., udp-relay=true, tag=anytls-reality-tls-01
     public static function buildAnytls($password, $server)
     {
+        $host = Helper::formatHost($server['host']);
         $config = [
-            "anytls={$server['host']}:{$server['port']}",
+            "anytls={$host}:{$server['port']}",
             "password={$password}",
             "udp-relay=true",
             "tag={$server['name']}"
         ];
 
-        $tlsSettings = $server['tls_settings'] ?? [];
-        $network = $server['network'] ?? 'tcp';
-        $sni = $tlsSettings['server_name'] ?? null;
-        $allowInsecure = $tlsSettings['allow_insecure'] ?? false;
-
-        // tcp 配置
-        if ($network === 'tcp') {
-            $config[] = 'over-tls=true';
-            if ($sni) {
-                $config[] = "tls-host={$sni}";
-            }
-            // Tips: allowInsecure=false = tls-verification=true, the value of tls-verification needs to be explicitly specified.
-            $config[] = 'tls-verification=' . ($allowInsecure ? 'false' : 'true');
+        $tlsSettings = Helper::anyTlsSettings($server);
+        $config[] = 'over-tls=true';
+        if ($tlsSettings['server_name'] !== '') {
+            $config[] = "tls-host={$tlsSettings['server_name']}";
         }
+        $config[] = 'tls-verification=' . ($tlsSettings['allow_insecure'] ? 'false' : 'true');
 
         $config = array_filter($config);
         $uri = implode(',', $config);

@@ -67,8 +67,9 @@
 <script src="/assets/admin/risk.js?v={{$version}}-8"></script>
 <script src="/assets/admin/node-access.js?v={{$version}}"></script>
 <script src="/assets/admin/subscribe-exempt-accounts.js?v={{$version}}"></script>
-<script src="/assets/admin/connection-ip.js?v={{$version}}-14"></script>
-<script src="/assets/admin/umi.js?v={{$version}}-45"></script>
+<script src="/assets/admin/connection-ip.js?v={{$version}}-15"></script>
+<script src="/assets/admin/subscribe-protocol-rules.js?v={{$version}}-3"></script>
+<script src="/assets/admin/umi.js?v={{$version}}-49"></script>
 </body>
 
 </html>

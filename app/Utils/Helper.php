@@ -393,7 +393,7 @@ class Helper
             'peer' => $server['server_name'] ?? ($tlsSettings['server_name'] ?? ''),
             'sni' => $server['server_name'] ?? ($tlsSettings['server_name'] ?? ''),
             'pcs' => $tlsSettings['pinned_peer_cert_sha256'] ?? '',
-            'type'=> $server['network'],
+            'type'=> $server['network'] ?? 'tcp',
         ];
 
         if(isset($server['network']) && in_array($server['network'], ["grpc", "ws"])){
@@ -495,21 +495,30 @@ class Helper
         return "tuic://{$password}:{$password}@{$remote}:{$port}?{$query}#{$name}\r\n";
     }
 
+    public static function anyTlsSettings(array $server): array
+    {
+        $settings = $server['tls_settings'] ?? $server['tlsSettings'] ?? [];
+        $settings['server_name'] = $server['server_name'] ?? $settings['server_name'] ?? $settings['serverName'] ?? '';
+        $settings['allow_insecure'] = (int)($server['insecure'] ?? $server['allow_insecure']
+            ?? $settings['allow_insecure'] ?? $settings['allowInsecure'] ?? 0) === 1;
+        return $settings;
+    }
+
     public static function buildAnytlsUri($password, $server)
     {
-        $tlsSettings = $server['tls_settings'] ?? [];
+        $tlsSettings = self::anyTlsSettings($server);
         $config = [
-            'type' => $server['network'] ?? 'tcp',
-            'insecure' => $server['insecure'] ?? ($tlsSettings['allow_insecure'] ?? 0),
+            'type' => 'tcp',
+            'insecure' => (int)$tlsSettings['allow_insecure'],
             'fp' => $tlsSettings['fingerprint'] ?? 'chrome',
         ];
-        if (($server['tls'] ?? 1) == 1 && !empty($tlsSettings['pinned_peer_cert_sha256'])) {
-            $config['pcs'] = $tlsSettings['pinned_peer_cert_sha256'];
+        if ($pin = self::getTlsCertificateFingerprint($server)) {
+            $config['pcs'] = $pin;
         }
-        if (isset($server['server_name']) || isset($tlsSettings['server_name'])) {
-            $config['sni'] = $server['server_name'] ?? ($tlsSettings['server_name'] ?? '');
+        if ($tlsSettings['server_name'] !== '') {
+            $config['sni'] = $tlsSettings['server_name'];
         }
-        if (isset($server['tls']) && $server['tls'] == 2) {
+        if ((int)($server['tls'] ?? 1) === 2) {
             $config['security'] = 'reality';
             $config['pbk'] = $tlsSettings['public_key'] ?? '';
             $config['sid'] = $tlsSettings['short_id'] ?? '';
@@ -517,9 +526,6 @@ class Helper
         $remote = self::formatHost($server['host']);
         $port = $server['port'];
         $name = self::encodeURIComponent($server['name']);
-        if (isset($server['network']) && isset($server['network_settings'])) {
-            self::configureNetworkSettings($server, $config);
-        }
         $query = http_build_query($config);
         return "anytls://{$password}@{$remote}:{$port}/?{$query}#{$name}\r\n";
     }

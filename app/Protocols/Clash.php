@@ -229,33 +229,7 @@ class Clash
 
     public static function buildAnyTLS($password, $server)
     {
-        $array = [];
-        $array['name'] = $server['name'];
-        $array['type'] = 'anytls';
-        $array['server'] = $server['host'];
-        $array['port'] = (int) $server['port'];
-        $array['password'] = $password;
-        $array['udp'] = true;
-
-        $tlsSettings = $server['tls_settings'] ?? $server['tlsSettings'] ?? [];
-
-        $serverName = $server['server_name']
-            ?? $tlsSettings['server_name']
-            ?? $tlsSettings['serverName']
-            ?? '';
-
-        if ($serverName !== '') {
-            $array['sni'] = $serverName;
-        }
-
-        $allowInsecure = $tlsSettings['allow_insecure']
-            ?? $tlsSettings['allowInsecure']
-            ?? $server['allow_insecure']
-            ?? 0;
-
-        $array['skip-cert-verify'] = (int) $allowInsecure === 1;
-
-        return ClashMeta::withCertificateFingerprint($array, $server);
+        return ClashMeta::withCertificateFingerprint(ClashMeta::buildAnyTLS($password, $server), $server);
     }
 
     private function isMatch($exp, $str)

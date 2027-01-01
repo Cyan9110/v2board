@@ -162,7 +162,7 @@ class SubscribeIpController extends Controller
                 $query->where('record_date', $input['date']);
             }
             $total = (clone $query)->count();
-            $query->select(['record_date', 'user_agent', 'protocol', 'request_count', 'first_seen_at', 'last_seen_at'])
+            $query->select(['record_date', 'user_agent', 'protocol', 'delivery', 'request_count', 'first_seen_at', 'last_seen_at'])
                 ->orderByDesc('last_seen_at')->orderByDesc('id');
         }
         $pages = max(1, (int)ceil($total / self::PAGE_SIZE));
@@ -175,6 +175,9 @@ class SubscribeIpController extends Controller
             $data['days'] = $selected;
             $data['info'] = $lookup->lookup($records->pluck('ip')->all());
         } else {
+            foreach ($records as $record) {
+                $record->delivery = $record->delivery === null ? null : json_decode($record->delivery, true);
+            }
             $data['accounts'] = $accounts;
         }
         return response()->json(['data' => $data])->header('Cache-Control', 'private, no-store');

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\V1\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Services\SubscribeIpBuffer;
+use App\Services\SubscribeProtocolService;
 use App\Http\Requests\Admin\ConfigSave;
 use App\Jobs\SendEmailJob;
 use App\Models\User;
@@ -123,6 +124,9 @@ class ConfigController extends Controller
                 'show_info_to_server_enable' => (int)config('v2board.show_info_to_server_enable', 0),
                 'show_subscribe_method' => (int)config('v2board.show_subscribe_method', 0),
                 'show_subscribe_expire' => (int)config('v2board.show_subscribe_expire', 5),
+                'subscribe_protocol_enabled' => (int)SubscribeProtocolService::enabled(),
+                'subscribe_default_protocols' => SubscribeProtocolService::defaults(),
+                'subscribe_protocol_name_mode' => SubscribeProtocolService::nameMode(),
                 'subscribe_ip_enabled' => (int)SubscribeIpBuffer::enabled(),
                 'subscribe_ip_retention_days' => SubscribeIpBuffer::retentionDays(),
                 'subscribe_ip_record_ua' => (int)config('v2board.subscribe_ip_record_ua', 1),
@@ -246,6 +250,9 @@ class ConfigController extends Controller
     public function save(ConfigSave $request)
     {
         $data = $request->validated();
+        if (isset($data['subscribe_default_protocols'])) {
+            $data['subscribe_default_protocols'] = array_values($data['subscribe_default_protocols']);
+        }
         if (isset($data['ip_risk_rules'])) {
             try {
                 $data['ip_risk_rules'] = AccountIpScore::normalize($data['ip_risk_rules']);

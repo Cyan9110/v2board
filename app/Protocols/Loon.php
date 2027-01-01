@@ -283,12 +283,12 @@ class Loon
             "{$password}",
             "udp=true"
         ];
-        $tlsSettings = $server['tls_settings'] ?? [];
-        $sni = $server['server_name'] ?? $tlsSettings['server_name'] ?? '';
+        $tlsSettings = Helper::anyTlsSettings($server);
+        $sni = $tlsSettings['server_name'];
         if ($sni) {
             $config[] = "sni={$sni}";
         }
-        $insecure = $server['insecure'] ?? $tlsSettings['allow_insecure'] ?? 0;
+        $insecure = $tlsSettings['allow_insecure'];
         $config[] = 'skip-cert-verify=' . ($insecure ? 'true' : 'false');
         Helper::appendTlsCertificateFingerprint($config, $server, 'tls-cert-sha256');
 

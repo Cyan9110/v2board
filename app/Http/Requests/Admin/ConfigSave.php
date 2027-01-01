@@ -4,6 +4,7 @@ namespace App\Http\Requests\Admin;
 
 use Illuminate\Foundation\Http\FormRequest;
 use App\Services\SubscribeAccessService;
+use App\Services\SubscribeProtocolService;
 
 class ConfigSave extends FormRequest
 {
@@ -54,6 +55,9 @@ class ConfigSave extends FormRequest
         'show_info_to_server_enable' => 'in:0,1',
         'show_subscribe_method' => 'in:0,1,2,3',
         'show_subscribe_expire' => 'nullable|integer',
+        'subscribe_protocol_enabled' => 'sometimes|required|integer|in:0,1',
+        'subscribe_protocol_name_mode' => 'sometimes|required|string|in:none,duplicate,multiple,always',
+        'subscribe_default_protocols' => 'required_if:subscribe_protocol_enabled,1|array|min:1|max:8',
         'subscribe_ip_enabled' => 'sometimes|required|integer|in:0,1',
         'subscribe_ip_retention_days' => 'sometimes|required|integer|between:1,365',
         'subscribe_ip_record_ua' => 'sometimes|required|integer|in:0,1',
@@ -125,6 +129,7 @@ class ConfigSave extends FormRequest
     public function rules()
     {
         $rules = self::RULES;
+        $rules['subscribe_default_protocols.*'] = 'required|string|distinct|in:' . implode(',', SubscribeProtocolService::PROTOCOLS);
         $validateUserAgent = function ($attribute, $value, $fail) {
             foreach (SubscribeAccessService::userAgentExpressions($value) as $index => $expression) {
                 $pattern = SubscribeAccessService::userAgentPattern($expression);
@@ -158,6 +163,9 @@ class ConfigSave extends FormRequest
             'app_url.url' => '站点URL格式不正确，必须携带http(s)://',
             'subscribe_url.url' => '订阅URL格式不正确，必须携带http(s)://',
             'subscribe_path.regex' => '订阅路径必须以/开头',
+            'subscribe_protocol_name_mode.*' => '请选择有效的节点协议名称显示方式。',
+            'subscribe_default_protocols.*.*' => '请选择有效且不重复的下发协议。',
+            'subscribe_default_protocols.*' => '请至少选择一种默认下发协议。',
             'subscribe_ip_retention_days.*' => '订阅 IP 记录保存期限须为 1 至 365 的整数',
             'user_ip_retention_days.*' => '连接 IP 记录保存期限须为 1 至 365 的整数',
             'server_token.min' => '通讯密钥长度必须大于16位',

@@ -43,7 +43,7 @@ class SubscriptionRisk
             if ($protocol === 'Shadowsocks' && empty(json_decode($body, true)['servers'])) return;
             $ip = RiskControlService::normalizeIp($request->ip());
             if (!$ip) return;
-            app(SubscribeIpBuffer::class)->record($uid, $ip, $request->userAgent() ?? '', $protocol, time());
+            app(SubscribeIpBuffer::class)->record($uid, $ip, $request->userAgent() ?? '', $protocol, time(), $delivery[2] ?? null);
         } catch (\Throwable $error) {
             logger()->warning('订阅 IP 缓冲失败', ['error' => get_class($error)]);
         }

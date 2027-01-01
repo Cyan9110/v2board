@@ -401,21 +401,9 @@ class Stash
 
     public static function buildAnyTLS($password, $server)
     {
-        $array = [
-            'name' => $server['name'],
-            'type' => 'anytls',
-            'server' => $server['host'],
-            'port' => $server['port'],
-            'password' => $password,
-        ];
-        if ($server['tls']) {
-            $array['tls'] = true;
-            $tlsSettings = $server['tls_settings'] ?? [];
-            $array['client-fingerprint'] = !empty($tlsSettings['fingerprint']) ? $tlsSettings['fingerprint'] : 'chrome';
-            $array['sni'] = $server['server_name'] ?? ($tlsSettings['server_name'] ?? '');
-            $array['skip-cert-verify'] = ($server['insecure'] ?? ($tlsSettings['allow_insecure'] ?? 0)) == 1 ? true : false;
-        }
-        return $array; 
+        $array = ClashMeta::buildAnyTLS($password, $server);
+        $array['tls'] = true;
+        return $array;
     }
 
     private function isRegex($exp)
